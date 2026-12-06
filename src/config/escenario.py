@@ -55,13 +55,12 @@ class Escenario:
     """Representa un escenario: caso, tiempo, grupos de parámetros editables."""
 
     CAMPOS_GRUPOS = ("red_vial", "poblacion", "generador", "amenaza",
-                     "convergencia", "comportamiento", "intervenciones")
+                     "convergencia", "comportamiento")
 
     def __init__(self, caso="incendio_2024", hora_alerta="18:37", inicio="17:40",
                  fin="18:40", paso="5min", duracion="180min", paso_simulacion="1min",
                  pct_objetivo=0.90, red_vial=None, poblacion=None, generador=None,
-                 amenaza=None, convergencia=None, comportamiento=None,
-                 intervenciones=None):
+                 amenaza=None, convergencia=None, comportamiento=None):
         self.caso = caso
         self.hora_alerta = hora_alerta
         self.inicio = inicio
@@ -76,7 +75,6 @@ class Escenario:
         self.amenaza = amenaza or self._defaults_amenaza()
         self.convergencia = convergencia or self._defaults_convergencia()
         self.comportamiento = comportamiento or self._defaults_comportamiento()
-        self.intervenciones = intervenciones or self._defaults_intervenciones()
 
     @staticmethod
     def _defaults_red_vial():
@@ -199,14 +197,6 @@ class Escenario:
             "comportamiento_por_sector": comportamiento_por_sector,
         }
 
-    @staticmethod
-    def _defaults_intervenciones():
-        return {
-            "autos_abandonados": True,
-            "umbral_saturacion": 1.0,
-            "tramos_cortados": [],
-        }
-
     def to_dict(self):
         return {
             "caso": self.caso,
@@ -223,7 +213,6 @@ class Escenario:
             "amenaza": deepcopy(self.amenaza),
             "convergencia": deepcopy(self.convergencia),
             "comportamiento": deepcopy(self.comportamiento),
-            "intervenciones": deepcopy(self.intervenciones),
         }
 
     @classmethod

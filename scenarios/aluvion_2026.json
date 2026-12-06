@@ -56,10 +56,5 @@
     "distancia_salida_espontanea_m": 300,
     "control_mediana_max_min": 75,
     "comportamiento_ruta_cerrada": "ruta_abierta_mas_cercana"
-  },
-  "intervenciones": {
-    "autos_abandonados": true,
-    "umbral_saturacion": 1.0,
-    "tramos_cortados": []
   }
 }

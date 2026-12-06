@@ -9,7 +9,6 @@ import pytest
 
 from src.gemelo.grafo import preparar_grafo
 from src.generador.rutas import ruta_principal, _ruta_json
-from src.intervenciones.intervenciones import cortar_accesos
 from src.simulacion.simulador import simular, _tramos_de, _parse_edge_id
 
 
@@ -60,14 +59,6 @@ def test_preparar_grafo_a_pie_inversas():
 def test_autos_conserva_arista_mas_rapida():
     G = preparar_grafo(_grafo_sintetico(), 'autos')
     assert G[1][4].get('key') == 1
-
-
-def test_cortar_accesos_digraph():
-    G = preparar_grafo(_grafo_sintetico(), 'autos')
-    cierre = cortar_accesos(G, ['1-2-0'], 10)
-    assert cierre
-    with pytest.raises(ValueError):
-        cortar_accesos(G, ['2-1-0'], 10)
 
 
 def test_simulacion_punta_a_punta():
