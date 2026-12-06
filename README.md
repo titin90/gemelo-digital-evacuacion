@@ -20,7 +20,7 @@ Ver [docs/producto.md](docs/producto.md) para la descripción completa del produ
 - `scenarios/` — configuraciones de escenarios JSON (`comportamiento/`: pesimista, base, optimista)
 - `tareas/` — instrucciones de cada tarea y reglas para agentes ejecutores
 - `tools/inkling/` — lanzador, instalador y script para trabajar con Inkling 2 Mini
-- `tests/` — `uv run --no-project --python 3.12 --with osmnx --with pytest python -m pytest tests -q`
+- `tests/` — `uv run --no-project --python 3.12 --with osmnx --with osmium --with pytest python -m pytest tests -q`
 
 ## Stack
 

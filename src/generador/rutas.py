@@ -10,6 +10,7 @@ import osmnx as ox
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src.gemelo.grafo import cargar_grafo, construir_gemelo
+from src.gemelo.sectores import destinos_para_sector
 
 VERSIÓN = '1.0.0'
 FUENTE = 'data/grafo_autos.graphml y data/grafo_a_pie.graphml (osmnx)'
@@ -196,7 +197,7 @@ def _ruta_json(ruta, sector, destino, tipo, modo, origen_pt, destino_pt):
     lat_o, lon_o = origen_pt
     lat_d, lon_d = destino_pt
     return {
-        'id': f'{sector["id"]}-{destino["id"]}-{tipo}',
+        'id': f'{modo}-{sector["id"]}-{destino["id"]}-{tipo}',
         'modo': modo,
         'sector': sector['id'],
         'destino': destino['id'],
@@ -212,7 +213,7 @@ def _ruta_json(ruta, sector, destino, tipo, modo, origen_pt, destino_pt):
 
 def _error_ruta(sector, destino, modo, origen_pt, destino_pt, msg):
     return {
-        'id': f'{sector["id"]}-{destino["id"]}-principal',
+        'id': f'{modo}-{sector["id"]}-{destino["id"]}-principal',
         'modo': modo,
         'sector': sector['id'],
         'destino': destino['id'],
@@ -226,10 +227,15 @@ def _error_ruta(sector, destino, modo, origen_pt, destino_pt, msg):
     }
 
 
-def generar_catalogo(G, sectores, destinos, modo='autos', k_alternativas=1):
-    """Para cada par (sector, destino): 1 principal + alternativas."""
+def generar_catalogo(G, sectores, destinos, modo='autos', k_alternativas=1, n_sumideros=2):
+    """Para cada par (sector, destino): 1 principal + alternativas.
+
+    Destinos de cada sector: todos los físicos y los `n_sumideros` sumideros más cercanos.
+    """
     rutas = []
+    todos = destinos
     for sector in sectores:
+        destinos = destinos_para_sector(sector, todos, n_sumideros)
         origen_pt = (sector['centro'][0], sector['centro'][1])
         try:
             origen = _snap(G, origen_pt[0], origen_pt[1])
@@ -265,9 +271,11 @@ def guardar_catalogo(catalogo, path='data/catalogo_rutas.json'):
     return out
 
 
-def construir_catalogo(data_dir='data'):
+def construir_catalogo(data_dir='data', **kwargs_gemelo):
+    """`kwargs_gemelo` va a `construir_gemelo` (zona, area, destinos, sectores_manual) para
+    otros casos; sin ellos, Viña."""
     data_dir = Path(data_dir)
-    gemelo, G_autos, G_pie = construir_gemelo(data_dir)
+    gemelo, G_autos, G_pie = construir_gemelo(data_dir, **kwargs_gemelo)
     sectores = gemelo['sectores']
     destinos = gemelo['destinos']
     catalogo = {
@@ -283,8 +291,21 @@ def construir_catalogo(data_dir='data'):
 
 
 if __name__ == '__main__':
-    catalogo = construir_catalogo()
-    out = guardar_catalogo(catalogo)
+    import argparse
+    ap = argparse.ArgumentParser(description='Gemelo y catálogo de rutas de un caso')
+    ap.add_argument('--data-dir', default='data')
+    ap.add_argument('--zona')
+    ap.add_argument('--area')
+    ap.add_argument('--destinos')
+    ap.add_argument('--sectores')
+    ap.add_argument('--amenaza', help="GeoJSON: descarta los sumideros dentro; 'ninguna' no descarta")
+    args = ap.parse_args()
+    kwargs = {k: v for k, v in {'zona': args.zona, 'area': args.area, 'destinos': args.destinos,
+                                'sectores_manual': args.sectores}.items() if v}
+    if args.amenaza:
+        kwargs['amenaza'] = None if args.amenaza == 'ninguna' else args.amenaza
+    catalogo = construir_catalogo(args.data_dir, **kwargs)
+    out = guardar_catalogo(catalogo, Path(args.data_dir) / 'catalogo_rutas.json')
     for modo, rutas in catalogo['modos'].items():
         errores = sum(1 for r in rutas if r.get('error'))
         print(f'{modo}: {len(rutas)} rutas ({errores} con error)')

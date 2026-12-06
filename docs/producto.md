@@ -52,7 +52,7 @@ El incendio de 2024 es el caso principal y se construye completo. El aluvión de
 
 | Caso | Zona | Cómo entra la amenaza | Ventana simulada | Validación |
 | --- | --- | --- | --- | --- |
-| Megaincendio de Viña del Mar, 2 feb 2024 | El Olivar / Villa Independencia | 4 a 5 isócronas del fuego dibujadas a mano desde FIRMS, GOES y reportes, marcadas como «aproximación» | Barrido de la alerta entre 17:40 y 18:40; la evacuación se simula hasta unas 3 h después | Con la alerta real (18:37), las personas en riesgo deben quedar donde hubo viviendas destruidas |
+| Megaincendio de Viña del Mar, 2 feb 2024 | El Olivar / Villa Independencia | 4 a 5 isócronas del fuego desde las detecciones GOES-16 y la zona quemada en Sentinel-2, generadas por script y revisadas a mano, marcadas como «aproximación» | Barrido de la alerta entre 17:40 y 18:40; la evacuación se simula hasta unas 3 h después | Con la alerta real (18:37), las personas en riesgo deben quedar donde hubo viviendas destruidas |
 | Aluvión de Las Condes, 8 oct 2026 | San Carlos de Apoquindo, Quebrada Honda | Calles que cruzan el cauce, cerradas a la hora reportada | Corta: según la prensa, el flujo bajó entre 16:50 y 17:00 | Cualitativa: comparar las calles cerradas con las que reportó la prensa |
 
 El aluvión modelado es el del 8 de octubre de 2026 en San Carlos de Apoquindo. Según Sernageomin fue un flujo de detritos por el desborde de Quebrada Honda ([Emol, 13 oct](https://www.emol.com/noticias/Nacional/2026/10/13/1213996/informe-sernaegomin-aluvion-las-condes.html); [Ex-Ante](https://www.ex-ante.cl/?p=381465); [Emol, 9 oct](https://www.emol.com/noticias/Nacional/2026/10/09/1213693/aluvion-las-condes-balance-bomberos.html)). Las cifras de afectados varían entre medios, así que se usan solo como contexto.
@@ -64,7 +64,7 @@ El catálogo de rutas se arma una sola vez sobre el gemelo de la red vial. Despu
 ```mermaid
 flowchart TD
     OSM["OpenStreetMap y elevación<br/>calles, escaleras, DEM 30 m"] --> GEM
-    CENSO["Censo por manzana<br/>personas por sector"] --> GEM
+    CENSO["Censo 2017 o huellas de edificios<br/>personas por sector"] --> GEM
     CASO["Caso reconstruido<br/>isócronas 2024, quebrada 2026"] --> CONT
     GEM["Gemelo de la red vial<br/>grafo auto y a pie, tiempo y capacidad por tramo<br/>4 sectores con su población, 3 destinos seguros"] --> GEN
     CONT["Contrato de cierres<br/>hora de cierre de cada tramo<br/>margen de 100 m al frente"]
@@ -91,9 +91,9 @@ Son seis piezas en Python y una configuración de escenarios editable que las co
 - **Grafo:** calles de OpenStreetMap con OSMnx, red de autos (`drive`) y red peatonal (`walk`), recortadas al polígono del cerro dibujado en GeoJSON.
 - **Tiempo por tramo:** largo / velocidad. La velocidad baja con la pendiente (modelo de elevación de 30 m, Copernicus o SRTM), con calles de una pista y con calles sin pavimentar.
 - **Capacidad por tramo:** valores estándar según tipo de vía y número de pistas de OSM. Pasajes y escaleras son solo a pie. Se respetan los sentidos de tránsito.
-- **Sectores:** 4 sectores, cada uno formado por las manzanas que salen por la misma calle colectora, con poblaciones parecidas.
-- **Destinos:** 3 zonas seguras, al menos una por dirección (`arriba`, `abajo`, `lateral`), elegidas entre plazas, canchas, avenidas anchas y el plan de la ciudad, con capacidad estimada.
-- **Población:** Censo 2024 por manzana. Si no está a ese nivel, Censo 2017. Si ninguno se puede descargar a tiempo, edificios de OSM × 3,5 personas. La fuente usada se declara.
+- **Sectores:** 4 sectores armados de forma automática según la salida del cerro por la que pasa la ruta más corta de cada manzana, con ajuste manual.
+- **Destinos:** 3 zonas seguras, al menos una por dirección (`arriba`, `abajo`, `lateral`), elegidas entre plazas, canchas, avenidas anchas y el plan de la ciudad, con capacidad estimada. Además, las salidas del área del grafo funcionan como sumideros sin límite de capacidad.
+- **Población:** Censo 2017 por manzana (refleja el cerro antes del incendio). Si no se descarga en 15 minutos, huellas de edificios de Google o Microsoft × 3,1 personas. Factor de % de residentes presentes, 100 % por defecto. La fuente usada se declara.
 
 ### 2. Generador de rutas candidatas
 
@@ -139,15 +139,16 @@ Es una simulación propia por pasos de 1 minuto sobre el grafo. La gente se muev
 | Parámetro | Valor por defecto (editable) | Por qué existe |
 | --- | --- | --- |
 | Hora de la alerta | 18:37 (real); barrido 17:40–18:40 | Es la variable del reloj de decisión |
-| % que sale antes de la alerta | a calibrar | Muchos huyeron al ver el humo; sin esto la curva exagera el efecto de la alerta |
-| % que no sale | a calibrar | Adultos mayores y personas con movilidad reducida |
+| % que sale antes de la alerta | 20 % (base); sale cuando el fuego queda a menos de 1 km | Muchos huyeron al ver el humo; sin esto la curva exagera el efecto de la alerta |
+| % que no sale | 5 % (base) | Adultos mayores y personas con movilidad reducida |
 | % que obedece la ruta asignada | 70 % | El resto toma la ruta más rápida |
-| Tiempo de salida tras la alerta | distribución entre 15 y 50 min | Rango de la literatura; los niveles socioeconómicos bajo y medio salen más tarde (Elejalde et al.) |
+| Tiempo de salida tras la alerta | Curva en S (Weibull) con t₅ = 15 y t₉₅ = 50 min; mediana ≈ 32 min | Rango de la literatura; los niveles socioeconómicos bajo y medio salen más tarde (Elejalde et al.). Control: la mitad debe salir antes de 75 min |
 | Proporción auto / a pie | editable, 30 / 70 de partida | Mínima mortalidad en la simulación de Mati; no hay datos de Viña |
 | Margen de distancia al fuego | 100 m (50, 100 o 200) | Una calle se cierra antes de que el fuego la toque |
 | Umbral de margen de ruta | 10 min | Una ruta abierta ahora puede cerrarse mientras se recorre |
+| Escenario de comportamiento | pesimista, base u optimista (`scenarios/comportamiento/`) | Muestra el rango sin mover cada variable a mano |
 
-Una persona queda **en riesgo** si la amenaza alcanza el tramo donde está antes de que llegue a un destino. Cada corrida debe tardar pocos segundos, porque el barrido de la hora de alerta repite la simulación unas 60 veces. Los valores "a calibrar" se ajustan con las curvas publicadas de Elejalde et al. y se declaran como supuestos.
+Una persona queda **en riesgo** si la amenaza alcanza el tramo donde está antes de que llegue a un destino. Cada corrida debe tardar pocos segundos, porque el barrido de la hora de alerta repite la simulación unas 60 veces. No hay curvas publicadas confirmadas: los valores son supuestos declarados (P5-S1) con un control contra el dato de Elejalde et al. (P5-M3).
 
 ### 6. Intervenciones
 
@@ -162,11 +163,11 @@ Todos los valores por defecto se pueden editar, y también casi todas las variab
 | --- | --- |
 | Escenario y tiempo | Caso (incendio 2024 o aluvión 2026), hora de la alerta, inicio, fin y paso del barrido (1 o 5 min), duración simulada, paso de simulación, % objetivo del reloj de decisión (90 % por defecto) |
 | Red vial | Capacidad y velocidad por tipo de vía y modo, efecto de la pendiente en la velocidad, vías solo peatonales, sentidos de tránsito |
-| Población y destinos | Fuente de población (Censo 2024, Censo 2017 o edificios), personas por vivienda, ajuste manual de la población por sector, autos por hogar, destinos activos y capacidad de cada uno |
+| Población y destinos | Fuente de población (Censo 2017 o huellas de edificios), % de residentes presentes, personas por vivienda, ajuste manual de la población por sector, autos por hogar, destinos activos y capacidad de cada uno |
 | Generador de rutas | Factor de penalización (2), límite de lentitud frente a la principal (1,5 veces), parecido máximo entre rutas (40 %), k de Yen (20), rutas por par, capacidad mínima del cuello de botella |
 | Amenaza | Margen de distancia al frente (100 m), adelantar o atrasar la amenaza en minutos, confianza mínima de un cierre |
 | Convergencia | Umbral de margen de ruta (10 min), número de rutas del plan (hasta 3), histéresis activada o no, criterio de desempate |
-| Comportamiento | % que sale antes de la alerta, % que no sale, % que obedece, forma, mínimo y máximo de la distribución del tiempo de salida, proporción auto/pie, qué hace un grupo que encuentra su ruta cerrada; todos ajustables por sector |
+| Comportamiento | % que sale antes de la alerta, % que no sale, % que obedece, forma, mínimo y máximo de la distribución del tiempo de salida, proporción auto/pie, qué hace un grupo que encuentra su ruta cerrada, escenario predefinido (pesimista, base, optimista), t₅ y t₉₅ de la curva de salida, distancia que dispara la salida espontánea; todos ajustables por sector |
 | Intervenciones | Autos abandonados activada o no, umbral de saturación que la dispara, lista de tramos cortados con el minuto de cierre |
 
 Los valores entre paréntesis son los de partida. El análisis de sensibilidad varía una variable a la vez sobre esta misma configuración.
@@ -189,14 +190,14 @@ El equipo todavía no tiene datos propios: todo sale de fuentes abiertas en inte
 | Dato | Para qué | Fuente candidata | Plan B |
 | --- | --- | --- | --- |
 | Calles, sentidos, pistas, escaleras | Grafo de autos y peatonal | OpenStreetMap vía OSMnx | Ninguno necesario |
-| Elevación | Pendiente de cada tramo | Copernicus DEM o SRTM, 30 m | Ignorar la pendiente y declararlo |
-| Avance del fuego, 2 feb 2024 | Isócronas y raster de hora de llegada | Focos de calor NASA FIRMS (VIIRS/MODIS), detecciones GOES-16, perímetro final y cronología de prensa | Isócronas aproximadas a mano desde la cronología |
-| Población por manzana | Personas por sector | Censo INE 2024 | Censo 2017, o edificios OSM × 3,5 |
+| Elevación | Pendiente de cada tramo | Copernicus GLO-30 (bucket público de AWS) | SRTM 30 m; si nada funciona en 20 min, ignorar la pendiente y declararlo |
+| Avance del fuego, 2 feb 2024 | Isócronas y raster de hora de llegada | Detecciones GOES-16 ABI-L2-FDCF cada 10 min (horas) y zona quemada en Sentinel-2 (borde); cronología de prensa para contraste. FIRMS descartado: VIIRS no pasa entre 17:30 y 19:30 | Isócronas aproximadas a mano desde la cronología |
+| Población por manzana | Personas por sector | Censo 2017 por manzana (el Censo 2024 se levantó después del incendio) | Huellas de edificios de Google o Microsoft × 3,1 personas |
 | Viviendas destruidas en 2024 | Validar dónde quedan las personas en riesgo | Catastros públicos de daño (Minvu, SENAPRED o mapas de prensa) | Polígono del área quemada |
-| Curvas de salida de la gente | Calibrar % que sale antes y tiempo de salida | Figuras publicadas de [Elejalde et al.](https://arxiv.org/abs/2503.21497) | Rango 15–50 min de la literatura |
-| Destinos seguros | Puntos de llegada con capacidad | Zonas oficiales si existen; si no, plazas, canchas y avenidas de OSM | Criterio del equipo |
-| Aluvión de Las Condes | Cauce, hora y calles afectadas | Informe de Sernageomin y prensa de octubre de 2026 | Cauce de Quebrada Honda en OSM y la hora de la prensa |
-| Campamentos de los cerros | Población que no aparece en el Censo | Catastro Minvu o TECHO, si es descargable | Declarar la limitación en voz alta |
+| Curvas de salida de la gente | Calibrar % que sale antes y tiempo de salida | Figuras publicadas de [Elejalde et al.](https://arxiv.org/abs/2503.21497) | Supuestos declarados con control de 75 min (punto 5) |
+| Destinos seguros | Puntos de llegada con capacidad | 3 puntos físicos con capacidad (área útil / 2 m² por persona) + salidas del área del grafo como sumideros | Criterio del equipo |
+| Aluvión de Las Condes | Cauce, hora y calles afectadas | Informe de Sernageomin y prensa de octubre de 2026 | Trayectoria dibujada desde la boca de Quebrada Honda a 3 m/s desde las 16:50 + calles de prensa + tramos a menos de 50 m del cauce |
+| Campamentos de los cerros | Población que no aparece en el Censo | Catastro Minvu o TECHO (máximo 15 min) | Polígonos dibujados sobre imagen satelital; si no, límite declarado en la app |
 
 ## Supuestos de trabajo
 
@@ -221,6 +222,63 @@ De 16 supuestos, ninguno queda validado tal como estaba escrito: 8 son parciales
 | 15 | Hay puntos de encuentro con capacidad conocida | No verificado | Destinos propuestos por el equipo con capacidad estimada |
 | 16 | Se puede validar con un solo evento | Parcial (corregido) | Validamos la propagación contra 2024 y calibramos con curvas publicadas; no afirmamos capacidad predictiva |
 
+## Supuestos y métodos de los datos
+
+La tabla viene de `docs/conclusiones-datos.md`, que registra las decisiones sobre los datos de entrada. Los IDs `P<n>-M` son métodos, `P<n>-S` supuestos y `P<n>-L` límites. Cada valor es editable por escenario, salvo que se diga otra cosa.
+
+| ID | Punto | Tipo | Enunciado |
+| --- | --- | --- | --- |
+| P2-M1 | 2 | Método | El avance del fuego de 2024 se reconstruye con isócronas: horas desde GOES-16 ABI-L2-FDCF (cada 10 min) y borde desde la zona quemada en Sentinel-2 (dNBR ≥ 0,10). El borrador de las isócronas se genera por script y se revisa a mano. |
+| P2-M2 | 2 | Método | El raster de hora de llegada (10 m, EPSG:32719) se interpola linealmente por distancia entre isócronas consecutivas. |
+| P2-M3 | 2 | Método | Un tramo se cierra a la hora de llegada más temprana dentro de su buffer de margen (100 m por defecto, editable). |
+| P2-S1 | 2 | Supuesto | Entre dos isócronas el fuego avanza de forma pareja; no se modelan saltos de brasas ni cambios de viento dentro de cada intervalo. |
+| P2-S2 | 2 | Supuesto | La primera detección GOES en una zona, sostenida en dos pasadas seguidas, marca la hora de llegada del fuego a esa zona, con una incertidumbre de ±10 min y un píxel de unos 2 km. |
+| P2-S3 | 2 | Supuesto | Las áreas fuera del perímetro de Sentinel-2 no se queman y sus tramos no se cierran. |
+| P2-S4 | 2 | Supuesto | La confianza de cada cierre se asigna por la fuente de la isócrona: alta 0,8 (GOES + perímetro), media 0,6 (solo GOES), baja 0,4 (solo cronología). Los valores son convención del equipo, no calibrados. |
+| P2-S5 | 2 | Supuesto | Si GOES y la cronología de prensa no coinciden, GOES manda para las horas del fuego y la cronología para las horas de decisión. |
+| P2-S6 | 2 | Límite | La reconstrucción es una aproximación y se presenta así; la incertidumbre se explora con el parámetro «adelantar o atrasar la amenaza». |
+| P2-S7 | 2 | Supuesto | Dentro de la zona quemada el fuego avanza igual en todas direcciones (sin viento ni pendiente): la forma de los frentes la da la mancha y el ritmo lo dan las detecciones GOES. Cada frente es la posición más tardía compatible con todas las detecciones. |
+| P3-M1 | 3 | Método | La población sale del Censo 2017 por manzana; si no está disponible, de huellas de edificios (Google o Microsoft) × personas por edificio. |
+| P3-M2 | 3 | Método | La población de cada manzana o edificio se reparte en partes iguales entre los nodos de la red peatonal en su borde. |
+| P3-S1 | 3 | Supuesto | La población de 2017 representa la del 2 de febrero de 2024. Se descarta el Censo 2024 porque se levantó después del incendio. |
+| P3-S2 | 3 | Supuesto | Cada edificio aloja en promedio 3,1 personas (promedio por hogar de 2017), editable. |
+| P3-S3 | 3 | Supuesto | Por defecto, todos los residentes están en casa (100 % presentes); el porcentaje es editable. |
+| P3-L1 | 3 | Límite | Ni el censo ni las huellas de edificios distinguen viviendas informales posteriores a 2017; ver punto 8. |
+| P4-M1 | 4 | Método | La zona de evacuación sigue los límites naturales del cerro (quebradas y avenidas); el área del grafo es esa zona más un buffer de 1,5 km. |
+| P4-M2 | 4 | Método | Los sectores agrupan las manzanas según la salida del cerro por la que pasa su ruta más corta, con ajuste manual. |
+| P4-M3 | 4 | Método | Los destinos combinan 3 puntos físicos con capacidad y las salidas del área del grafo como sumideros sin límite. |
+| P4-S1 | 4 | Supuesto | No existe un radio de evacuación estándar para incendios (NIST calcula las zonas como velocidad de avance × tiempo de evacuación). El buffer de 1,5 km es una decisión de diseño para incluir destinos y avenidas de salida. |
+| P4-S2 | 4 | Supuesto | La capacidad de un destino físico es su área útil / 2 m² por persona, editable; es convención del equipo, no una norma verificada. |
+| P4-S3 | 4 | Supuesto | Una persona está a salvo al llegar a un destino o salir del área del grafo por un sumidero. |
+| P5-M1 | 5 | Método | El tiempo de salida tras la alerta sigue una Weibull ajustada a los minutos en que ha salido el 5 % y el 95 % (15 y 50 min por defecto). |
+| P5-M2 | 5 | Método | La población se divide en tres grupos: sale antes de la alerta (cuando el fuego queda a 1 km), sale con la alerta (curva en S) y no sale. |
+| P5-M3 | 5 | Método | Control: con los valores base, la mitad de quienes salen con la alerta lo hace antes de 75 minutos, en línea con el dato de Elejalde et al. |
+| P5-S1 | 5 | Supuesto | Valores base: 20 % sale antes, 5 % no sale, 70 % sigue la ruta asignada, 30/70 auto/pie. No están calibrados con datos. |
+| P5-S2 | 5 | Supuesto | Quien sale antes de la alerta lo hace al ver el fuego a menos de 1 km de su casa (editable). |
+| P5-S3 | 5 | Supuesto | Quien no sigue la ruta asignada toma la ruta más rápida a cualquier destino abierto. |
+| P5-S4 | 5 | Supuesto | Los escenarios pesimista y optimista son convenciones del equipo para mostrar el rango, no extremos observados. |
+| P5-S5 | 5 | Supuesto | El comportamiento es igual en todos los sectores por defecto, aunque Elejalde et al. reportan que los niveles socioeconómicos bajos salen más tarde. |
+| P6-M1 | 6 | Método | El aluvión se modela con el pipeline completo simplificado: grafo propio, población por huellas de edificios, 1 o 2 sectores y destinos laterales en altura. |
+| P6-M2 | 6 | Método | Cada tramo se cierra a 16:50 + distancia a lo largo de la trayectoria del flujo / velocidad del flujo. |
+| P6-M3 | 6 | Método | Se cierran las calles nombradas por la prensa a 300 m o menos de la trayectoria, y los tramos a menos de 50 m del cauce de Quebrada Honda (natural y canalizado, de OSM) o de la trayectoria. |
+| P6-S1 | 6 | Supuesto | El flujo llega a la boca de Quebrada Honda a las 16:50 y avanza a 3 m/s (editable; rango típico 1–5 m/s, no medido para este evento). |
+| P6-S2 | 6 | Supuesto | Los tramos cerrados por el aluvión no se reabren durante la simulación. |
+| P6-S3 | 6 | Supuesto | Ante el aluvión se evacúa hacia los lados del cauce y en altura; ningún destino queda aguas abajo. |
+| P6-S4 | 6 | Supuesto | La salida espontánea ante el aluvión se dispara cuando el flujo queda a 300 m (editable). |
+| P6-S5 | 6 | Supuesto | La confianza de cada cierre es 0,6 para calles nombradas por la prensa y 0,4 para tramos agregados por el buffer del cauce. |
+| P6-L1 | 6 | Límite | Sin el informe de Sernageomin ni un mapa de alcance, la extensión del flujo es una aproximación basada en prensa y en la geometría del cauce. |
+| P7-M1 | 7 | Método | La elevación sale de Copernicus GLO-30 (plan B: SRTM de 30 m) y se asigna a los nodos del grafo; la pendiente de cada tramo tiene signo según el sentido. |
+| P7-M2 | 7 | Método | La velocidad a pie sigue la función de Tobler: v = 6·e^(−3,5·\|S + 0,05\|) km/h. |
+| P7-S1 | 7 | Supuesto | En autos, por encima del 10 % de pendiente la velocidad libre baja a la mitad (umbral y factor editables). |
+| P7-S2 | 7 | Supuesto | En escaleras se camina a 0,5 m/s a lo largo del tramo, sin depender de la pendiente del modelo. |
+| P7-L1 | 7 | Límite | A 30 m de resolución, el modelo de elevación suaviza desniveles cortos (escaleras, taludes); la pendiente de tramos cortos es aproximada. |
+| P8-M1 | 8 | Método | Los campamentos se obtienen del catastro de Minvu o TECHO; si no está disponible, de polígonos dibujados sobre imagen satelital anterior al incendio, con población por huellas de edificios × 3,1. |
+| P8-M2 | 8 | Método | Si la población base es del Censo 2017, la de campamentos se suma; si es de huellas de edificios, solo se marcan los nodos dentro de los polígonos. |
+| P8-M3 | 8 | Método | La plataforma muestra aparte las personas en riesgo que viven en campamentos, o un aviso si no se modelaron. |
+| P8-S1 | 8 | Supuesto | La población de campamentos se comporta por defecto según el escenario pesimista del punto 5 (editable). |
+| P8-L1 | 8 | Límite | Si no hay catastro ni polígonos confiables, el modelo no representa a la población de campamentos, que concentró la mayoría de las víctimas de 2024. |
+| P8-L2 | 8 | Límite | Los hogares del catastro de Minvu son un piso: en la zona quemada de Viña suman unos 1.200, frente a 2.175 viviendas de campamento afectadas según el municipio. |
+
 ## Plan de trabajo
 
 Quedan 12 horas y hay 4 agentes Claude Pro, uno por línea de trabajo. Lo primero es tener el grafo y las isócronas, porque todo lo demás depende de esas dos piezas.
@@ -243,8 +301,8 @@ En la hora 2 se revisa que el grafo y las isócronas estén listos, en la hora 6
 El modelo es una estimación sobre una reconstrucción aproximada, no una predicción. Estos límites se dicen antes de que los pregunte el jurado.
 
 - **No ve a la mayoría de las víctimas.** La mayoría vivía en barrios informales ([EGU26](https://meetingorganizer.copernicus.org/EGU26/EGU26-5690.html)); en Viña, 2.175 de 4.777 techos afectados eran de campamentos, que no aparecen en OSM ni en el Censo. Si no se consigue un catastro, se declara como el límite principal.
-- **El comportamiento no se valida con datos públicos.** Los datos de movilidad de Elejalde et al. son privados. Se valida la propagación contra 2024 y se calibra la salida de la gente con las curvas publicadas.
-- **La amenaza es aproximada.** Las isócronas se dibujan a mano. Por eso las cifras se muestran como rangos de personas en riesgo y se acompañan de un análisis de sensibilidad.
+- **El comportamiento no se valida con datos públicos.** Los datos de movilidad de Elejalde et al. son privados. Se valida la propagación contra 2024 y la salida de la gente usa supuestos declarados con un control de 75 min.
+- **La amenaza es aproximada.** Las isócronas se reconstruyen desde píxeles GOES de unos 2 km y se revisan a mano. Por eso las cifras se muestran como rangos de personas en riesgo y se acompañan de un análisis de sensibilidad.
 - **Ya existen simuladores de fuego y evacuación** (WUI-NITY, el estudio de Mati). Lo nuevo es el contexto local, el reloj de decisión y la salida en formato SAE.
 - **Tono.** El caso 2024 se presenta sin buscar culpables (CONAF, municipio): el punto es que faltaba una herramienta, no señalar personas.
 
@@ -276,7 +334,7 @@ Estas decisiones resuelven las diferencias entre el plan de desarrollo, el plan 
 
 - [ ] Conseguir la hora y las calles afectadas del aluvión del 8 de octubre en el informe de Sernageomin
 - [ ] Dibujar el polígono del cerro, los 4 sectores y los 3 destinos
-- [ ] Fijar valores de partida para el % que sale antes de la alerta y el % que no sale, a partir de Elejalde et al.
+- [x] Fijar valores de partida para el % que sale antes de la alerta y el % que no sale, a partir de Elejalde et al. → punto 5 de conclusiones-datos.md
 - [ ] Elegir el porcentaje objetivo del reloj de decisión (90 % propuesto)
 
 **Próximos pasos después de la hackatón**
