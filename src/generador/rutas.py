@@ -197,7 +197,7 @@ def _ruta_json(ruta, sector, destino, tipo, modo, origen_pt, destino_pt):
     lat_o, lon_o = origen_pt
     lat_d, lon_d = destino_pt
     return {
-        'id': f'{sector["id"]}-{destino["id"]}-{tipo}',
+        'id': f'{modo}-{sector["id"]}-{destino["id"]}-{tipo}',
         'modo': modo,
         'sector': sector['id'],
         'destino': destino['id'],
@@ -213,7 +213,7 @@ def _ruta_json(ruta, sector, destino, tipo, modo, origen_pt, destino_pt):
 
 def _error_ruta(sector, destino, modo, origen_pt, destino_pt, msg):
     return {
-        'id': f'{sector["id"]}-{destino["id"]}-principal',
+        'id': f'{modo}-{sector["id"]}-{destino["id"]}-principal',
         'modo': modo,
         'sector': sector['id'],
         'destino': destino['id'],
