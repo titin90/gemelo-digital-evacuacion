@@ -227,7 +227,7 @@ donde $X(A)$ cuenta los tramos (como pares sin sentido) que aparecen en rutas de
 
 **(M6) Histéresis.** Si el conjunto vigente $A_s(t - \Delta_c)$ sigue siendo factible, se mantiene.
 
-**(M7) Decisión humana.** Si $\mathcal{O}_s = \varnothing$, el sector queda sin plan y se marca para decisión humana (refugio en el lugar o destino alternativo).
+**(M7) Decisión humana.** Si $\mathcal{O}_s = \varnothing$, el sector se marca para decisión humana (refugio en el lugar o destino alternativo) y, mientras tanto, recibe la ruta de mayor margen $\arg\max_r m_r(0)$ sin garantía de umbral. Dejarlo sin ruta hacía que, con datos reales, ningún sector recibiera plan: el margen se mide para el último en salir y el fuego cruza el cerro mismo.
 
 **(M8) Aplicación.** Un grupo que obedece y sale en $\tau_g \ge 0$ se divide entre las rutas del plan vigente:
 

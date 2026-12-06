@@ -213,6 +213,14 @@ def plan_del_cerro(candidatas, ctx, umbral, rutas_plan=3, previo=None, histeresi
             for clave, opcion in zip(claves_opciones, mejor):
                 asignacion[clave] = reparto(opcion[0])
 
+    # Sin conjunto factible: igual se recomienda la ruta de mayor margen (la menos mala),
+    # porque el sector sigue marcado para decisión humana y dejarlo sin ruta es peor (M7).
+    for clave in decision_humana:
+        viables = [r for r in candidatas[clave] if m0[r['id']] > -INF]
+        if viables:
+            mejor = max(viables, key=lambda r: m0[r['id']])
+            asignacion[clave] = {mejor['id']: 1.0}
+
     for clave in candidatas:
         if clave not in asignacion:
             asignacion[clave] = None

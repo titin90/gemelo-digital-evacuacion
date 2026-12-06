@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
+import streamlit.components.v1 as components
 import folium
 import plotly.graph_objects as go
 from streamlit_folium import st_folium
@@ -20,6 +21,8 @@ from src.gemelo.adapter import (cargar_gemelo, cargar_catalogo, construir_catalo
                                 minutos_desde_alerta)
 from src.simulacion.simulador import control_salida, simular
 from src.simulacion.tramos import parse_edge_id
+from src.visor.mapa import datos_visor, html_visor
+from src.visor.registro import simular_registrado
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -28,6 +31,8 @@ EL_OLIVAR_BBOX = (-33.04, -71.50, -33.02, -71.48)
 EL_OLIVAR_CENTER = (-33.03, -71.49)
 
 ESCENARIOS_DISPONIBLES = ["ejemplo_vina_2024", "aluvion_2026"]
+# Frentes de la amenaza para el mapa animado (el aluvión no tiene isócronas)
+ISOCRONAS_CASO = {'vina_2024': 'insumos/isocronas_2024.geojson', 'incendio_2024': 'insumos/isocronas_2024.geojson'}
 
 
 def load_escenario(nombre):
@@ -389,7 +394,8 @@ def main():
     if run and grafos:
         with st.spinner("Ejecutando simulación..."):
             try:
-                resultado = simular(grafos, catalogo_sim, cierres, parametros, semilla=42)
+                # misma corrida que simular(), más el estado por minuto para el mapa animado
+                resultado = simular_registrado(grafos, catalogo_sim, cierres, parametros, semilla=42)
             except Exception as e:
                 st.error(f"Error en la simulación: {e}")
             t_inicio = time.time()
@@ -410,8 +416,9 @@ def main():
             except Exception as e:
                 st.error(f"Error en el barrido: {e}")
 
-    tab_reloj, tab_mapa, tab_sae, tab_lado = st.tabs([
+    tab_reloj, tab_anim, tab_mapa, tab_sae, tab_lado = st.tabs([
         "Reloj de decisión",
+        "Simulación animada",
         "Mapa de convergencia",
         "Mensaje SAE",
         "Escenarios lado a lado",
@@ -483,6 +490,19 @@ def main():
                 " · ".join(f"{s}: {v:.0f}" for s, v in resultado.get('personas_en_riesgo_por_sector', {}).items())
             )
         aviso_campamentos(escenario)
+
+    with tab_anim:
+        if resultado and gemelo and resultado.get('serie'):
+            iso_path = REPO_ROOT / ISOCRONAS_CASO.get(escenario.caso, '')
+            isocronas = (json.loads(iso_path.read_text(encoding='utf-8'))
+                         if escenario.caso in ISOCRONAS_CASO and iso_path.exists() else {})
+            datos = datos_visor(gemelo, grafos, resultado, cierres, isocronas, escenario.hora_alerta,
+                                titulo=f"{escenario.caso} · alerta {escenario.hora_alerta} · {comportamiento}")
+            components.html(html_visor(datos), height=720)
+            st.caption("▶ reproduce la evacuación minuto a minuto: frente del fuego, calles cerradas, "
+                       "personas en cada tramo y rutas que asigna el sistema.")
+        else:
+            st.info("Ejecuta la simulación para ver la evacuación minuto a minuto.")
 
     with tab_sae:
         st.subheader("Mensaje SAE por sector")

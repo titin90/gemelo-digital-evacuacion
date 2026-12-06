@@ -19,6 +19,8 @@ COLORES_SECTOR = ['#2b6cb0', '#d69e2e', '#38a169', '#805ad5', '#dd6b20', '#31979
 
 
 def _minutos_desde(iso, hora_alerta):
+    if isinstance(iso, (int, float)):
+        return float(iso)
     h, m = map(int, hora_alerta.split(':'))
     hh, mm = int(iso[11:13]), int(iso[14:16])
     ss = int(iso[17:19]) if len(iso) >= 19 and iso[16] == ':' else 0
