@@ -2,7 +2,56 @@
 import json
 from pathlib import Path
 
+from shapely.geometry import Point
+
 from src.gemelo.grafo import cargar_grafo
+
+DATA_DIR_CASO = {
+    'vina_2024': 'data',
+    'incendio_2024': 'data',
+    'aluvion_2026': 'data/aluvion_2026',
+}
+
+CASO_A_RASTER = {
+    'vina_2024': 'llegada_vina_2024.npz',
+    'incendio_2024': 'llegada_vina_2024.npz',
+}
+
+
+def ruta_llegada(caso, data_dir='data'):
+    """Path del raster de llegada del caso, o None si el caso no tiene raster en el mapa."""
+    archivo = CASO_A_RASTER.get(caso)
+    if archivo is None:
+        return None
+    return Path(data_dir) / archivo
+
+
+def llegada_por_sector(gemelo, llegada, radio_m):
+    """{sector_id: datetime | None}: hora en que el fuego queda a radio_m del centro del sector."""
+    horas = {}
+    for s in gemelo.get('sectores', []):
+        centro = s.get('centro')
+        if not centro:
+            horas[s['id']] = None
+            continue
+        lat, lon = centro[0], centro[1]
+        hora, _ = llegada.minima_cerca(Point(lon, lat), radio_m)
+        horas[s['id']] = hora
+    return horas
+
+
+def minutos_desde_alerta(horas_por_sector, hora_alerta):
+    """Convierte {sector: datetime | None} a {sector: minutos desde la alerta | None}.
+    hora_alerta es 'HH:MM' y se interpreta en la fecha y la zona horaria de cada datetime."""
+    hh, mm = str(hora_alerta).split(':')
+    resultado = {}
+    for sector, dt in horas_por_sector.items():
+        if dt is None:
+            resultado[sector] = None
+            continue
+        alert = dt.replace(hour=int(hh), minute=int(mm), second=0, microsecond=0)
+        resultado[sector] = (dt - alert).total_seconds() / 60.0
+    return resultado
 
 
 def cargar_gemelo(data_dir='data'):
@@ -25,27 +74,29 @@ def catalogo_para_simulador(catalogo_generador, modo=None):
 
     El simulador espera: {'rutas': [...], 'sectores': {sector_id: {poblacion, ...}}}
     Carga ambos modos (autos y a_pie) si modo es None.
+
+    El generador nombra las rutas sin el modo, así que el id pasa a ser
+    f'{id}@{modo}' (modo normalizado) y se guarda el original en 'id_catalogo'.
     """
     modos = [modo] if modo else ['autos', 'a_pie']
-    rutas = []
-    for m in modos:
-        rutas.extend(catalogo_generador.get('modos', {}).get(m, []))
-    # El simulador usa modo 'autos'/'a_pie' — normalizar a 'auto'/'pie'
     rutas_norm = []
-    for r in rutas:
-        if r.get('error'):
-            continue
-        rutas_norm.append({
-            'id': r['id'],
-            'modo': r.get('modo', modo),
-            'sector': r.get('sector'),
-            'destino': r.get('destino'),
-            'tipo': r.get('tipo', 'principal'),
-            'tramos': r.get('tramos', []),
-            'largo_m': r.get('largo_m', 0),
-            'tiempo_libre_s': r.get('tiempo_libre_s', 0),
-            'capacidad_cuello': r.get('capacidad_cuello', 0),
-        })
+    for m in modos:
+        modo_norm = 'auto' if m == 'autos' else ('pie' if m == 'a_pie' else m)
+        for r in catalogo_generador.get('modos', {}).get(m, []):
+            if r.get('error'):
+                continue
+            rutas_norm.append({
+                'id': f"{r['id']}@{modo_norm}",
+                'id_catalogo': r['id'],
+                'modo': r.get('modo', modo),
+                'sector': r.get('sector'),
+                'destino': r.get('destino'),
+                'tipo': r.get('tipo', 'principal'),
+                'tramos': r.get('tramos', []),
+                'largo_m': r.get('largo_m', 0),
+                'tiempo_libre_s': r.get('tiempo_libre_s', 0),
+                'capacidad_cuello': r.get('capacidad_cuello', 0),
+            })
     return {'rutas': rutas_norm}
 
 

@@ -1,41 +1,7 @@
-"""Escenarios lado a lado: curvas de % evacuado y en riesgo en el tiempo.
-
-El simulador del flujo A solo entrega totales al final; aquí se registra la serie
-por minuto con una subclase, sin tocar `simulador.py`. Si A agrega la serie al
-resultado, `simular_con_serie` puede pasar a usarla directo.
-"""
+"""Escenarios lado a lado: curvas de % evacuado y en riesgo en el tiempo."""
 import plotly.graph_objects as go
 
-from src.simulacion.simulador import Simulador
-
-
-class _SimuladorConSerie(Simulador):
-    def _inicializar_grupos(self, rng):
-        self._grupos = super()._inicializar_grupos(rng)
-        self.serie = []
-        return self._grupos
-
-    def _mover_grupo(self, g, cerrados, t, paso):
-        super()._mover_grupo(g, cerrados, t, paso)
-        if g is self._grupos[-1]:
-            total = sum(x.tamano for x in self._grupos) or 1.0
-            evacuados = sum(x.at_destino for x in self._grupos)
-            en_riesgo = sum(x.at_risk for x in self._grupos)
-            self.serie.append({
-                't': t + paso,
-                'evacuados': evacuados,
-                'en_riesgo': en_riesgo,
-                'pct_evacuado': 100.0 * evacuados / total,
-                'pct_en_riesgo': 100.0 * en_riesgo / total,
-            })
-
-
-def simular_con_serie(grafos, catalogo, cierres, parametros, semilla=None):
-    """Igual que `simular`, más `serie`: una fila por paso, con t en minutos desde la alerta."""
-    sim = _SimuladorConSerie(grafos, catalogo, cierres, parametros)
-    resultado = sim.simular(semilla)
-    resultado['serie'] = sim.serie
-    return resultado
+from src.visor.registro import simular_registrado as simular_con_serie
 
 
 def comparar_escenarios(grafos, catalogo, cierres, parametros, semilla=None, cambios_b=None):
