@@ -115,12 +115,36 @@ def _polilinea_ruta(m, G, tramos, color, weight, tooltip, dash_array=None, opaci
     folium.PolyLine(coords, **style).add_to(m)
 
 
+def _cambios_de_plan(hist):
+    """Minutos en que cambia la asignación, con lo que cambió: [(t, [(clave, antes, ahora)])]."""
+    cambios, previo = [], None
+    for paso in hist:
+        actual = {k: tuple(sorted(v)) for k, v in paso.get('asignacion', {}).items()}
+        if previo is not None and actual != previo:
+            difs = [(k, previo.get(k, ()), actual.get(k, ())) for k in sorted(set(actual) | set(previo))
+                    if actual.get(k) != previo.get(k)]
+            cambios.append((paso['t'], difs))
+        previo = actual
+    return cambios
+
+
+def _minutos_cierre(cierres, hora_alerta):
+    """{edge: minutos desde la alerta en que se corta}."""
+    out = {}
+    for c in cierres:
+        cierra = datetime.fromisoformat(c['closes_at'])
+        hh, mm = map(int, hora_alerta.split(':'))
+        alerta = cierra.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        out[c['edge']] = (cierra - alerta).total_seconds() / 60
+    return out
+
+
 def _paso_convergencia(resultado, t_min):
     hist = resultado.get('convergencia') or []
     return min(hist, key=lambda e: abs(e['t'] - t_min)) if hist else None
 
 
-def mapa_area(gemelo, resultado=None, grafos=None, t_min=None, nombre_ruta=None):
+def mapa_area(gemelo, resultado=None, grafos=None, t_min=None, nombre_ruta=None, cortadas=()):
     """Sectores y destinos; con resultado, además las rutas del plan en t_min y los tramos desbordados."""
     b = gemelo['bbox']
     # centro y zoom fijos: fit_bounds falla si el mapa se dibuja en una pestaña oculta
@@ -154,6 +178,17 @@ def mapa_area(gemelo, resultado=None, grafos=None, t_min=None, nombre_ruta=None)
                         _polilinea_ruta(m, grafos.get(info['modo']), info['tramos'],
                                         color=color.get(sector, C_NAVY), weight=3 + 5 * fraccion, opacity=0.8,
                                         tooltip=f"{sector} · {MODO_TXT.get(modo, modo)} · {nombre_ruta(rid)} · {fraccion:.0%}")
+        dibujadas = set()
+        for edge in cortadas:
+            u, v, _ = parse_edge_id(edge)
+            if (v, u) in dibujadas:
+                continue
+            dibujadas.add((u, v))
+            G = grafos.get('auto') if u in grafos.get('auto', {}) else grafos.get('pie')
+            if G is None or u not in G.nodes or v not in G.nodes:
+                continue
+            folium.PolyLine([[G.nodes[n]['y'], G.nodes[n]['x']] for n in (u, v)], color='#111827', weight=3,
+                            opacity=0.85, dash_array='5,4', tooltip="Calle cortada por la amenaza").add_to(m)
         for d in resultado.get('desbordes_por_tramo', []):
             G = grafos.get(d.get('modo'))
             if G is None or not d.get('tramo'):
@@ -179,6 +214,7 @@ def leyenda_rutas():
         '<div class="leyenda">'
         '<span><i style="background:#2563eb;height:6px"></i>Ruta asignada (color del sector, grosor = reparto)</span>'
         '<span><i style="background:repeating-linear-gradient(90deg,#94a3b8 0 6px,transparent 6px 10px)"></i>Ruta descartada por falta de margen</span>'
+        '<span><i style="background:repeating-linear-gradient(90deg,#111827 0 5px,transparent 5px 9px)"></i>Calle cortada en ese minuto</span>'
         f'<span><i style="background:{C_RI};opacity:.6;height:7px"></i>Tramo con cola desbordada</span>'
         f'<span><i class="punto" style="background:{C_EV}"></i>Punto de encuentro</span>'
         '<span><i class="punto" style="background:#475569;width:9px;height:9px"></i>Salida del área</span>'
@@ -705,7 +741,7 @@ def main():
                 comparacion = comparar_escenarios(grafos, catalogo_sim, cierres, parametros, semilla=42)
                 estado.update(label=f"Simulación lista ({time.time() - t0:.0f} s)", state='complete')
             st.session_state['corrida'] = dict(
-                firma=firma, caso=escenario_nombre, resultado=resultado,
+                firma=firma, caso=escenario_nombre, resultado=resultado, parametros=parametros, horas=horas,
                 barrido=barrido, barrido_a=barrido_a, comparacion=comparacion, cierres=cierres, segundos=time.time() - t0)
         except Exception as e:
             st.error(f"Error en la simulación: {e}")
@@ -757,8 +793,8 @@ def main():
             clave = (corrida['firma'], hora, rutas)
             if clave not in variantes:
                 with st.spinner(f"Simulando alerta {hora} · {RUTAS_VISOR[rutas].lower()}…"):
-                    variantes[clave] = simular_variante(grafos, catalogo_sim, corrida['cierres'], parametros,
-                                                        horas, hora, rutas)
+                    variantes[clave] = simular_variante(grafos, catalogo_sim, corrida['cierres'],
+                                                        corrida['parametros'], corrida['horas'], hora, rutas)
             return variantes[clave]
 
         def control(clave, hora_def, rutas_def):
@@ -778,33 +814,58 @@ def main():
                 datos.update(compacto=True, sync=f'{escenario_nombre}-lado-a-lado')
             st.iframe(html_visor(datos), height=650 if compacto else 720)
 
-        if corrida['firma'] != firma:
-            visor(hora_real, 'sistema')
+        vista = st.segmented_control("Vista", ['Un mapa', 'Lado a lado'], default='Un mapa', required=True,
+                                     key='vista_visor', label_visibility='collapsed')
+        if vista == 'Un mapa':
+            visor(*control('uno', hora_real, 'sistema'))
         else:
-            vista = st.segmented_control("Vista", ['Un mapa', 'Lado a lado'], default='Un mapa', required=True,
-                                         key='vista_visor', label_visibility='collapsed')
-            if vista == 'Un mapa':
-                visor(*control('uno', hora_real, 'sistema'))
-            else:
-                st.caption('Los dos mapas avanzan con la misma hora del reloj y se mueven juntos.')
-                izq, der = st.columns(2, gap='small')
-                with izq:
-                    a = control('izq', hora_real, 'propia')
-                with der:
-                    b = control('der', hora_mejor or hora_real, 'sistema')
-                with izq:
-                    visor(*a, compacto=True)
-                with der:
-                    visor(*b, compacto=True)
+            st.caption('Los dos mapas avanzan con la misma hora del reloj y se mueven juntos.')
+            izq, der = st.columns(2, gap='small')
+            with izq:
+                a = control('izq', hora_real, 'propia')
+            with der:
+                b = control('der', hora_mejor or hora_real, 'sistema')
+            with izq:
+                visor(*a, compacto=True)
+            with der:
+                visor(*b, compacto=True)
 
     with tab_rutas:
         st.markdown('<p class="intro">El sistema reparte a cada sector entre las rutas que conservan margen antes '
                     'de que la amenaza las corte, y recalcula cada minuto. Mueve el control para ver cómo cambia '
                     'el plan.</p>', unsafe_allow_html=True)
         hist = resultado.get('convergencia') or []
-        t_max = int(max((h['t'] for h in hist), default=0))
+        cambios = _cambios_de_plan(hist)
+        t_fin = int(max((h['t'] for h in hist), default=0))
+        # más allá del último cambio el plan ya no se mueve
+        t_max = min(t_fin, int(cambios[-1][0]) + 10) if cambios else t_fin
         t_min = st.slider("Minutos después de la alerta", 0, max(t_max, 1), 0, step=1) if t_max > 0 else 0
-        st_folium(mapa_area(gemelo, resultado, grafos, t_min, nombre_ruta), use_container_width=True,
+        if cambios:
+            st.caption("El plan cambia en los minutos " + ", ".join(str(int(t)) for t, _ in cambios) + ".")
+        hora_t = _min_a_hora(_hora_a_min(escenario.hora_alerta) + t_min)
+        cierre_min = _minutos_cierre(corrida['cierres'], escenario.hora_alerta)
+        cortadas = [e for e, m in cierre_min.items() if m <= t_min]
+        cortos = [s['nombre'].split('·')[0].strip() for s in gemelo['sectores']]
+        nombres_sector = {s['id']: (c if cortos.count(c) == 1 else
+                                    f"{c} ({s['nombre'].split('salida por')[-1].strip()})")
+                          for s, c in zip(gemelo['sectores'], cortos)}
+        nombres_sector.update({f"{k}-campamento": f"{v} (campamento)" for k, v in nombres_sector.items()})
+        aqui = next((difs for t, difs in cambios if int(t) == t_min), None)
+        if aqui:
+            lineas = []
+            for clave, antes, ahora in aqui:
+                sector, modo = clave.split('|', 1)
+                de = ', '.join(nombre_ruta(r) for r in antes) or 'sin ruta'
+                a = ', '.join(nombre_ruta(r) for r in ahora) or 'sin ruta: decisión humana'
+                lineas.append(f"<li><b>{nombres_sector.get(sector, sector)} · {MODO_TXT.get(modo, modo).lower()}</b>: "
+                              f"{escape(de)} → {escape(a)}</li>")
+            st.markdown(f'<div class="aviso"><b>{hora_t}</b> · la amenaza ya cortó {miles(len(cortadas))} '
+                        f'tramos y el sistema reasigna:<ul style="margin:4px 0 0">{"".join(lineas)}</ul></div>',
+                        unsafe_allow_html=True)
+        else:
+            st.markdown(f'<p class="intro"><b>{hora_t}</b> · {miles(len(cortadas))} tramos cortados por la amenaza. '
+                        'Sin cambios en el plan en este minuto.</p>', unsafe_allow_html=True)
+        st_folium(mapa_area(gemelo, resultado, grafos, t_min, nombre_ruta, cortadas), use_container_width=True,
                   height=500, returned_objects=[], key='mapa_rutas')
         leyenda_rutas()
         paso = _paso_convergencia(resultado, t_min)
