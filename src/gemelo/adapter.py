@@ -4,6 +4,12 @@ from pathlib import Path
 
 from src.gemelo.grafo import cargar_grafo
 
+DATA_DIR_CASO = {
+    'vina_2024': 'data',
+    'incendio_2024': 'data',
+    'aluvion_2026': 'data/aluvion_2026',
+}
+
 
 def cargar_gemelo(data_dir='data'):
     data_dir = Path(data_dir)
