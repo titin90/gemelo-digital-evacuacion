@@ -14,7 +14,7 @@ Estado al 2026-12-06. El trabajo restante se reparte en **tres flujos** independ
 
 | Flujo | Rama | Responsable | Qué resuelve | Archivo |
 | --- | --- | --- | --- | --- |
-| **A · Incendio y app** | `flujo-a-incendio` | Por definir | Cierres en la app y reloj de decisión real; isócronas → cierres; salida espontánea; aviso de campamentos; comportamiento por sector | [tareas/flujo-A.md](../tareas/flujo-A.md) |
+| **A · Incendio y app** | `flujo-a-incendio` | Por definir | **Convergencia de rutas (primero)**; cierres en la app y reloj de decisión real; isócronas → cierres; salida espontánea; aviso de campamentos; comportamiento por sector | [tareas/flujo-A.md](../tareas/flujo-A.md) |
 | **B · Gemelo** | `flujo-b-gemelo` | Por definir | Zona y área del grafo; sectores automáticos; destinos y sumideros; población; pendiente | [tareas/flujo-B.md](../tareas/flujo-B.md) |
 | **C · Insumos, aluvión y documentación** | `flujo-c-insumos` | Por definir | Perímetro e isócronas 2024; aluvión de Las Condes; campamentos; documentación | [tareas/flujo-C.md](../tareas/flujo-C.md) |
 
@@ -22,6 +22,7 @@ Estado al 2026-12-06. El trabajo restante se reparte en **tres flujos** independ
 flowchart LR
     M0["main @ plan de flujos"] --> A & B & C
     subgraph A["Flujo A · Incendio y app"]
+        A0["A0 convergencia de rutas"] --> A1 & A2
         A1["A1 cierres + reloj (T03)"] --> A3["A3 salida espontánea (T07)"]
         A2["A2 isócronas → cierres (T06)"] --> A3
         A1 --> A4["A4 aviso campamentos (T04)"] --> A5["A5 comportamiento por sector"]
@@ -51,7 +52,7 @@ Cada archivo tiene un solo flujo dueño. Si necesitas cambiar un archivo de otro
 
 | Archivos | Dueño |
 | --- | --- |
-| `src/simulacion/simulador.py`, `app/main.py`, `src/gemelo/adapter.py`, `src/amenaza/cierres.py`, `src/amenaza/llegada.py`, `scripts/cierres_desde_isocronas.py`, `scripts/contrato_cierres_goes.py`, `src/intervenciones/` | A |
+| `src/convergencia/`, `src/simulacion/simulador.py`, `src/simulacion/tramos.py`, `app/main.py`, `src/gemelo/adapter.py`, `src/amenaza/cierres.py`, `src/amenaza/llegada.py`, `scripts/cierres_desde_isocronas.py`, `scripts/contrato_cierres_goes.py`, `src/intervenciones/` | A |
 | `src/gemelo/grafo.py`, `src/generador/rutas.py`, `scripts/filter_pbf.py`, `scripts/build_grafo.py`, `scripts/area_grafo.py`, `scripts/dem.py`, `scripts/poblacion_*.py`, `scripts/download_censo.py`, `src/poblacion/`, `insumos/zona_evacuacion.geojson`, `insumos/area_grafo.geojson`, `insumos/destinos.geojson`, `insumos/sectores.geojson`, `data/README.md` | B |
 | `src/amenaza/aluvion.py`, `scripts/cierres_aluvion.py`, `scenarios/aluvion_2026.json`, `src/campamentos/`, `insumos/perimetro_2024.geojson`, `insumos/isocronas_2024.geojson`, `insumos/*aluvion*.geojson`, `insumos/campamentos.geojson`, `docs/producto.md`, `docs/lo-que-falta.md`, `docs/conclusiones-datos.md` | C |
 | `tests/test_<tema>.py` | Quien lo crea. No edites tests de otro flujo. `tests/test_comportamiento.py` y `tests/test_simulacion.py` son de A; `tests/test_grafo_dirigido.py` es de B |
@@ -60,8 +61,8 @@ Cada archivo tiene un solo flujo dueño. Si necesitas cambiar un archivo de otro
 
 | Archivo | Zona de A | Zona de B | Zona de C |
 | --- | --- | --- | --- |
-| `src/config/escenario.py` | `_defaults_amenaza`, `_defaults_comportamiento`, `_defaults_intervenciones`, `parametros_simulacion`, `aplicar_comportamiento`; en `_defaults_poblacion`, solo las claves de campamentos, **justo después de `pct_presentes`** | `_defaults_red_vial`, `_defaults_generador`, `_defaults_convergencia` y el resto de `_defaults_poblacion`; claves nuevas **al final** del dict, después de `capacidad_destinos` | Ninguna |
-| `scenarios/ejemplo_vina_2024.json` | Bloques `amenaza`, `comportamiento`, `intervenciones` y las claves de campamentos (después de `pct_presentes`) | Bloques `red_vial`, `generador`, `convergencia` y el resto de `poblacion` (claves nuevas al final) | Ninguna |
+| `src/config/escenario.py` | `_defaults_amenaza`, `_defaults_comportamiento`, `_defaults_convergencia`, `_defaults_intervenciones`, `parametros_simulacion`, `aplicar_comportamiento`; en `_defaults_poblacion`, solo las claves de campamentos, **justo después de `pct_presentes`** | `_defaults_red_vial`, `_defaults_generador` y el resto de `_defaults_poblacion`; claves nuevas **al final** del dict, después de `capacidad_destinos` | Ninguna |
+| `scenarios/ejemplo_vina_2024.json` | Bloques `amenaza`, `comportamiento`, `convergencia`, `intervenciones` y las claves de campamentos (después de `pct_presentes`) | Bloques `red_vial`, `generador` y el resto de `poblacion` (claves nuevas al final) | Ninguna |
 | `docs/plan-trabajo.md` | Solo su fila en las tablas de estado | Igual | Igual |
 
 ## Interfaces entre flujos
@@ -110,17 +111,17 @@ Cada tarea la puede hacer la persona directamente o con un agente. Para Inkling 
 
 ## Fuera de los tres flujos (decidir)
 
-Estas piezas del producto no salen de `conclusiones-datos.md` y hoy **no están implementadas**:
+La convergencia de rutas (componente 4 de `docs/producto.md`) quedó en el flujo A como A0, antes del resto. Estas otras piezas del producto no salen de `conclusiones-datos.md` y hoy **no están implementadas**:
 
-- **Convergencia de rutas** (`docs/producto.md`, componente 4): `src/convergencia/` está vacío. Es el núcleo del «mapa de convergencia».
 - **Mensaje SAE por sector**: hoy es un texto fijo («EVACUAR SECTOR … POR … HACIA …»).
 - **Escenarios lado a lado**: las curvas son marcadores de posición.
 - **Validación** contra viviendas destruidas y **análisis de sensibilidad**.
 
-La convergencia cruza al simulador (flujo A) y al generador (flujo B). Conviene asignarla después de la primera sincronización, o como cuarto flujo si se suma alguien.
+## Datos
+
+**Por ahora, cada persona trabaja con sus propios archivos.** `data/` no se versiona: cada uno genera o consigue localmente lo que necesita (`data/README.md`) y prueba con datos sintéticos en los tests. Los archivos reales se cruzan en la integración (I-1 a I-3). Solo los insumos dibujados a mano se suben, en `insumos/`.
 
 ## Decisiones abiertas
 
 - **Responsables** de cada flujo.
-- **Datos compartidos.** `data/` no se versiona y el clon no trae grafos. Hay que decidir cómo se pasan los archivos generados (carpeta compartida o versionar los `.graphml` del cerro, que son livianos). Mientras tanto, todo se prueba con datos sintéticos.
 - **Hora de la alerta del aluvión** (punto 6, pendiente): mientras no aparezca, el escenario usa una hora provisional marcada como tal.

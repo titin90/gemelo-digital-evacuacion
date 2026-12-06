@@ -2,9 +2,9 @@
 
 **Rama:** `flujo-a-incendio` · **Responsable:** por definir · **Plan:** [docs/plan-trabajo.md](../docs/plan-trabajo.md)
 
-Hace que la amenaza entre de verdad en la simulación: cierres en la app, reloj de decisión con barrido real, cierres desde isócronas, salida espontánea al ver el fuego, aviso de campamentos y comportamiento distinto por sector.
+Implementa la convergencia de rutas y hace que la amenaza entre de verdad en la simulación: cierres en la app, reloj de decisión con barrido real, cierres desde isócronas, salida espontánea al ver el fuego, aviso de campamentos y comportamiento distinto por sector.
 
-**Archivos propios:** `src/simulacion/simulador.py`, `app/main.py`, `src/gemelo/adapter.py`, `src/amenaza/cierres.py`, `src/amenaza/llegada.py`, `scripts/cierres_desde_isocronas.py`, `scripts/contrato_cierres_goes.py`, `src/intervenciones/`. En `src/config/escenario.py` y `scenarios/ejemplo_vina_2024.json`, solo tus zonas (ver el plan).
+**Archivos propios:** `src/convergencia/`, `src/simulacion/simulador.py`, `src/simulacion/tramos.py`, `app/main.py`, `src/gemelo/adapter.py`, `src/amenaza/cierres.py`, `src/amenaza/llegada.py`, `scripts/cierres_desde_isocronas.py`, `scripts/contrato_cierres_goes.py`, `src/intervenciones/`. En `src/config/escenario.py` y `scenarios/ejemplo_vina_2024.json`, solo tus zonas (ver el plan).
 
 **Recibe de otros flujos (solo datos, en la integración):** isócronas y perímetro de C1; `gemelo.json` con sectores y destinos reales de B; campamentos por sector de C4 (interfaz I5).
 
@@ -12,13 +12,14 @@ Hace que la amenaza entre de verdad en la simulación: cierres en la app, reloj 
 
 | # | Tarea | Instrucciones | Depende de | Estado |
 | --- | --- | --- | --- | --- |
-| A1 | Cierres en la app, ambos sentidos, adelantar/atrasar, confianza mínima; barrido real del reloj de decisión | [T03](T03-cierres-y-reloj.md) + A1b (abajo) | — | Pendiente |
-| A2 | Isócronas → raster de llegada de 10 m → cierres por tramo | [T06](T06-isocronas-a-cierres.md) | — | Pendiente |
+| A0 | **Convergencia de rutas**: margen por ruta, descarte, plan sin cruces, histéresis, decisión humana; mapa de convergencia | [A0](A0-convergencia.md) | — | Pendiente |
+| A1 | Cierres en la app, ambos sentidos, adelantar/atrasar, confianza mínima; barrido real del reloj de decisión | [T03](T03-cierres-y-reloj.md) + A1b (abajo) | A0 | Pendiente |
+| A2 | Isócronas → raster de llegada de 10 m → cierres por tramo | [T06](T06-isocronas-a-cierres.md) | A0 (orden) | Pendiente |
 | A3 | Salida antes de la alerta cuando el fuego queda a 1 km | [T07](T07-salida-espontanea.md) | A1, A2 | Pendiente |
 | A4 | Aviso fijo de campamentos junto al riesgo total | [T04](T04-aviso-campamentos.md) | A1 | Pendiente |
 | A5 | Comportamiento por sector y campamentos como subsectores | A5 (abajo) | A4 | Pendiente |
 
-A1 y A2 no comparten archivos: se pueden hacer en cualquier orden.
+A0 va primero: es el núcleo del producto y A1 usa sus ids de tramo (`src/simulacion/tramos.py`). Después, A1 y A2 no comparten archivos y se pueden hacer en cualquier orden.
 
 ## A1b · Datos por caso en la app (junto con A1)
 

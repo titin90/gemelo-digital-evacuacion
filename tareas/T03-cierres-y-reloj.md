@@ -1,6 +1,6 @@
 # T03 · Cierres en la app y reloj de decisión real
 
-**Flujo:** A (A1) · **Depende de:** T02 · **Tamaño:** mediano
+**Flujo:** A (A1) · **Depende de:** A0 · **Tamaño:** mediano
 
 ## Contexto
 
@@ -41,10 +41,10 @@ CASO_A_ARCHIVO = {
 
 ### 2. `src/simulacion/simulador.py`
 
-- Agrega `_par(edge_id) -> frozenset`: usa `_parse_edge_id` y devuelve `frozenset((str(u), str(v)))`.
-- En `Simulador.simular`, el conjunto de cerrados pasa a ser de pares: `cerrados = {_par(edge) for edge, closes_at in self.cierres if closes_at <= t}`.
-- Reemplaza **todas** las comprobaciones `e in cerrados` / `edge in cerrados` (hay en `_ruta_abierta_mas_cercana` y en `_mover_grupo`) por `_par(e) in cerrados`. Búscalas con `grep -n "in cerrados" src/simulacion/simulador.py` y revisa que no quede ninguna sin cambiar.
-- No cambies nada más del simulador.
+- Importa `par` de `src/simulacion/tramos.py` (lo crea A0, que va antes). No dupliques esa función.
+- En `Simulador.simular`, el conjunto de cerrados pasa a ser de pares: `cerrados = {par(edge) for edge, closes_at in self.cierres if closes_at <= t}`.
+- Reemplaza **todas** las comprobaciones `e in cerrados` / `edge in cerrados` (hay en `_ruta_abierta_mas_cercana` y en `_mover_grupo`) por `par(e) in cerrados`. Búscalas con `grep -n "in cerrados" src/simulacion/simulador.py` y revisa que no quede ninguna sin cambiar.
+- No cambies nada más del simulador. En particular, no toques la convergencia de A0: ya usa los cierres por pares.
 
 ### 3. `app/main.py`
 
@@ -75,7 +75,7 @@ CASO_A_ARCHIVO = {
 
 ## Criterios de aceptación
 
-- [ ] `grep -n "in cerrados" src/simulacion/simulador.py`: todas las líneas usan `_par(...)`.
+- [ ] `grep -n "in cerrados" src/simulacion/simulador.py`: todas las líneas usan `par(...)`.
 - [ ] `app/main.py` ya no llama a `simular` con `[]` como cierres.
 - [ ] El reloj de decisión usa resultados del barrido, no un valor repetido.
 - [ ] La app sigue funcionando sin archivo de cierres (muestra el aviso y corre).
