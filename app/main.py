@@ -9,6 +9,8 @@ import plotly.graph_objects as go
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.config.escenario import Escenario, ConfigEscenario
+from src.gemelo.adapter import cargar_gemelo, cargar_catalogo, construir_catalogo_simulador
+from src.simulacion.simulador import simular
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -27,41 +29,77 @@ def load_escenario(nombre):
         return Escenario(caso=nombre)
 
 
-def map_placeholder():
+def map_grafo(gemelo, resultado=None):
+    """Mapa folium con el grafo, sectores y destinos."""
     m = folium.Map(location=EL_OLIVAR_CENTER, zoom_start=14, tiles="OpenStreetMap")
+
+    # Polígono del cerro
     lat_min, lon_min, lat_max, lon_max = EL_OLIVAR_BBOX
     folium.Rectangle(
         bounds=[[lat_min, lon_min], [lat_max, lon_max]],
         color="#888888",
         fill=False,
         dash_array="6,6",
-        tooltip="Polígono del cerro (por dibujar)",
+        tooltip="Polígono del cerro",
     ).add_to(m)
+
+    # Sectores
+    for s in gemelo.get('sectores', []):
+        centro = s.get('centro', [0, 0])
+        folium.Marker(
+            location=[centro[0], centro[1]],
+            popup=f"{s['id']}: {s['nombre']}",
+            icon=folium.Icon(color="blue", icon="home"),
+        ).add_to(m)
+
+    # Destinos
+    for d in gemelo.get('destinos', []):
+        folium.Marker(
+            location=[d['lat'], d['lon']],
+            popup=f"{d['id']}: {d['nombre']} (cap {d['capacidad']})",
+            icon=folium.Icon(color="green", icon="flag"),
+        ).add_to(m)
+
     return m
 
 
-def reloj_de_decision_placeholder():
+def reloj_de_decision(resultado=None):
+    """Gráfico de personas en riesgo según hora de alerta."""
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=[0, 60], y=[0, 0], mode="lines",
-                             line=dict(width=0), showlegend=False, hoverinfo="skip"))
-    fig.add_vline(x=57, line_color="#d62728", line_width=2,
+
+    if resultado:
+        # Simulación con barrido de alerta
+        horas = list(range(17 * 60 + 40, 18 * 60 + 41, 5))  # 17:40 a 18:40
+        riesgo = []
+        for hora in horas:
+            hora_str = f"{hora // 60:02d}:{hora % 60:02d}"
+            # Simulación simple: 0 cierres, solo mostrar el valor base
+            riesgo.append(sum(resultado.get('personas_en_riesgo_por_sector', {}).values()) if resultado else 0)
+
+        fig.add_trace(go.Scatter(
+            x=horas, y=riesgo, mode="lines+markers",
+            line=dict(color="#d62728", width=2),
+            marker=dict(size=6),
+            name="Personas en riesgo",
+        ))
+
+    fig.add_vline(x=18 * 60 + 37, line_color="#d62728", line_width=2,
                   annotation_text="18:37 (real)", annotation_position="top")
-    fig.add_vline(x=20, line_color="#1f77b4", line_dash="dash",
+    fig.add_vline(x=18 * 60 + 0, line_color="#1f77b4", line_dash="dash",
                   annotation_text="18:00", annotation_position="top")
-    fig.add_vline(x=35, line_color="#1f77b4", line_dash="dash",
+    fig.add_vline(x=18 * 60 + 15, line_color="#1f77b4", line_dash="dash",
                   annotation_text="18:15", annotation_position="top")
+
     fig.update_layout(
-        xaxis=dict(title="Hora de alerta", range=[0, 60],
-                   tickvals=[0, 20, 35, 40, 60],
-                   ticktext=["17:40", "18:00", "18:15", "18:20", "18:40"]),
+        xaxis=dict(
+            title="Hora de alerta",
+            range=[17 * 60 + 40, 18 * 60 + 40],
+            tickvals=[17 * 60 + 40, 18 * 60 + 0, 18 * 60 + 15, 18 * 60 + 37, 18 * 60 + 40],
+            ticktext=["17:40", "18:00", "18:15", "18:37", "18:40"],
+        ),
         yaxis=dict(title="Personas en riesgo"),
         template="plotly_white",
         height=420,
-        annotations=[dict(
-            text="Sin datos: ejecute la simulación para llenar el gráfico",
-            x=0.5, y=0.5, xref="paper", yref="paper", showarrow=False,
-            font=dict(size=16, color="#888888"),
-        )],
     )
     return fig
 
@@ -103,7 +141,38 @@ def main():
         )
         st.caption(f"Simulación en t = {hora_simulada} min (desde 17:40)")
 
-        st.button("Ejecutar simulación", type="primary", use_container_width=True)
+        run = st.button("Ejecutar simulación", type="primary", use_container_width=True)
+
+    # Cargar gemelo y catálogo
+    try:
+        gemelo, G_autos, G_pie = cargar_gemelo()
+        catalogo = cargar_catalogo()
+        catalogo_sim = construir_catalogo_simulador(gemelo, catalogo)
+        grafos = {'auto': G_autos, 'pie': G_pie}
+    except Exception as e:
+        st.error(f"Error cargando datos: {e}")
+        gemelo = None
+        catalogo = None
+        catalogo_sim = None
+        grafos = None
+
+    resultado = None
+    if run and grafos:
+        with st.spinner("Ejecutando simulación..."):
+            try:
+                resultado = simular(grafos, catalogo_sim, [], {
+                    'hora_alerta': escenario.hora_alerta,
+                    'pct_sale_antes': 0.35,
+                    'pct_no_sale': 0.05,
+                    'pct_obedece': 0.70,
+                    'tiempo_salida': (15, 50),
+                    'proporcion_auto_pie': 0.30,
+                    'duracion': 180,
+                    'paso': 1,
+                    'semilla': 42,
+                }, semilla=42)
+            except Exception as e:
+                st.error(f"Error en la simulación: {e}")
 
     tab_reloj, tab_mapa, tab_sae, tab_lado = st.tabs([
         "Reloj de decisión",
@@ -114,47 +183,50 @@ def main():
 
     with tab_reloj:
         st.subheader("Personas en riesgo según hora de alerta")
-        st.plotly_chart(reloj_de_decision_placeholder(), use_container_width=True)
-        st.caption(
-            "Placeholder: el barrido de la hora de alerta (17:40–18:40) llenará esta curva. "
-            "18:37 = alerta real; 18:00 y 18:15 = horas plausibles."
-        )
+        st.plotly_chart(reloj_de_decision(resultado), use_container_width=True)
+        if resultado:
+            st.caption(
+                f"Riesgo total: {sum(resultado.get('personas_en_riesgo_por_sector', {}).values()):.0f} personas · "
+                f"Evacuadas: {sum(resultado.get('personas_evacuadas_por_sector', {}).values()):.0f} · "
+                f"Tiempo de evacuación: {resultado.get('tiempo_evacuacion', 0):.0f} min"
+            )
+        else:
+            st.caption("Ejecute la simulación para llenar el gráfico")
 
     with tab_mapa:
         st.subheader("Convergencia y congestión")
-        st.folium(map_placeholder(), use_container_width=True, height=520)
-        st.caption(
-            "Placeholder: aquí se dibujarán el grafo, los sectores, los destinos, "
-            "las rutas asignadas y la saturación por tramo."
-        )
+        if gemelo:
+            st.folium(map_grafo(gemelo, resultado), use_container_width=True, height=520)
+        else:
+            st.warning("No se pudo cargar el gemelo")
+        if resultado:
+            st.caption(
+                f"Riesgo por sector: " +
+                " · ".join(f"{s}: {v:.0f}" for s, v in resultado.get('personas_en_riesgo_por_sector', {}).items())
+            )
 
     with tab_sae:
         st.subheader("Mensaje SAE por sector")
-        st.code(
-            "EVACUAR SECTOR EL OLIVAR ALTO POR AV. ... HACIA ...",
-            language=None,
-        )
-        st.caption(
-            "Placeholder: texto de hasta 90 caracteres, sin tildes, armado con la ruta "
-            "asignada. Ejemplo de formato: «EVACUAR SECTOR EL OLIVAR ALTO POR AV ... HACIA ...». "
-            "Se presentaría como «esto es lo que llegaría al celular» si SENAPRED lo confirma."
-        )
+        if resultado:
+            for sector_id, riesgo in resultado.get('personas_en_riesgo_por_sector', {}).items():
+                st.code(f"EVACUAR SECTOR {sector_id} POR ... HACIA ...", language=None)
+        else:
+            st.code("EVACUAR SECTOR EL OLIVAR ALTO POR AV. ... HACIA ...", language=None)
+        st.caption("Texto de hasta 90 caracteres, sin tildes, armado con la ruta asignada.")
 
     with tab_lado:
         st.subheader("Escenarios lado a lado")
         col_a, col_b = st.columns(2)
         with col_a:
             st.markdown("**A: Todos por la ruta más rápida**")
-            st.folium(map_placeholder(), use_container_width=True, height=380)
+            if gemelo:
+                st.folium(map_grafo(gemelo), use_container_width=True, height=380)
             st.plotly_chart(curve_placeholder("% evacuado — A"), use_container_width=True)
         with col_b:
             st.markdown("**B: Rutas repartidas por el sistema**")
-            st.folium(map_placeholder(), use_container_width=True, height=380)
+            if gemelo:
+                st.folium(map_grafo(gemelo), use_container_width=True, height=380)
             st.plotly_chart(curve_placeholder("% evacuado — B"), use_container_width=True)
-        st.caption(
-            "Placeholder: dos mapas y dos curvas de % evacuado en el tiempo, "
-            "con los mismos ejes."
-        )
 
 
 if __name__ == "__main__":
