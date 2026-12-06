@@ -1,5 +1,6 @@
 """Adapter: convierte el gemelo + catálogo al formato esperado por el simulador."""
 import json
+from copy import deepcopy
 from pathlib import Path
 
 from shapely.geometry import Point
@@ -17,6 +18,11 @@ CASO_A_RASTER = {
     'incendio_2024': 'llegada_vina_2024.npz',
 }
 
+CASO_A_CAMPAMENTOS = {
+    'vina_2024': 'campamentos_por_sector.json',
+    'incendio_2024': 'campamentos_por_sector.json',
+}
+
 
 def ruta_llegada(caso, data_dir='data'):
     """Path del raster de llegada del caso, o None si el caso no tiene raster en el mapa."""
@@ -24,6 +30,49 @@ def ruta_llegada(caso, data_dir='data'):
     if archivo is None:
         return None
     return Path(data_dir) / archivo
+
+
+def ruta_campamentos(caso, data_dir='data'):
+    """Path del archivo de C4 del caso, o None si el caso no tiene campamentos."""
+    archivo = CASO_A_CAMPAMENTOS.get(caso)
+    if archivo is None:
+        return None
+    return Path(data_dir) / archivo
+
+
+def agregar_campamentos(catalogo_sim, personas_por_sector, fuente_poblacion):
+    """Devuelve (catalogo_nuevo, ignorados). No modifica catalogo_sim.
+
+    Cada sector con personas en campamentos gana un subsector '<id>-campamento' que
+    usa las rutas del padre (rutas_de) y el comportamiento pesimista por defecto.
+    Si la población base es de huellas de edificios, las personas ya están contadas:
+    se restan del padre. Con cualquier otra fuente, se suman.
+    """
+    catalogo_nuevo = deepcopy(catalogo_sim)
+    ignorados = []
+    sectores = catalogo_nuevo.get('sectores', {})
+    for sector_id, personas in personas_por_sector.items():
+        if personas <= 0:
+            continue
+        sector = sectores.get(sector_id)
+        if sector is None:
+            ignorados.append(sector_id)
+            continue
+        nombre = sector.get('nombre', sector_id)
+        if fuente_poblacion == 'huellas':
+            poblacion = sector.get('poblacion', 0)
+            n = min(personas, poblacion)
+            sector['poblacion'] = poblacion - n
+        else:
+            n = personas
+        sectores[f'{sector_id}-campamento'] = {
+            'id': f'{sector_id}-campamento',
+            'nombre': f'{nombre} (campamento)',
+            'poblacion': n,
+            'rutas_de': sector_id,
+            'campamento': True,
+        }
+    return catalogo_nuevo, ignorados
 
 
 def llegada_por_sector(gemelo, llegada, radio_m):

@@ -17,7 +17,9 @@ from src.amenaza.cierres import ruta_cierres, cargar_cierres, preparar_cierres
 from src.amenaza.llegada import LlegadaFuego
 from src.config.escenario import COMPORTAMIENTOS, Escenario, ConfigEscenario, _minutos
 from src.gemelo.adapter import (cargar_gemelo, cargar_catalogo, construir_catalogo_simulador,
-                                DATA_DIR_CASO, ruta_llegada, llegada_por_sector,
+                                DATA_DIR_CASO, ruta_llegada, ruta_campamentos,
+                                agregar_campamentos,
+                                llegada_por_sector,
                                 minutos_desde_alerta)
 from src.simulacion.simulador import control_salida, simular
 from src.simulacion.tramos import parse_edge_id
@@ -251,13 +253,15 @@ def reloj_de_decision(barrido=None, escenario=None):
     return fig
 
 
-def aviso_campamentos(escenario):
+def aviso_campamentos(escenario, resultado=None):
     """Aviso fijo si los campamentos no están modelados (P8-L1)."""
     if not escenario.poblacion.get("campamentos_modelados"):
         st.warning(escenario.poblacion["aviso_campamentos"])
+    elif resultado is not None:
+        st.metric("Personas en riesgo en campamentos",
+                  f"{resultado['personas_en_riesgo_campamentos']:.0f}")
     else:
-        # T13: mostrar personas en riesgo en campamentos
-        pass
+        st.caption("Campamentos modelados: ejecute la simulación para ver su riesgo.")
 
 
 def _total_personas(resultado):
@@ -353,6 +357,34 @@ def main():
         else:
             st.info("Sin contrato de cierres para este caso: la amenaza no cierra calles en esta corrida.")
 
+        # Campamentos del caso (C4): subsectores con rutas del padre y comportamiento pesimista
+        path_campamentos = ruta_campamentos(escenario.caso, data_dir)
+        datos_campamentos = None
+        if path_campamentos is not None and path_campamentos.exists():
+            try:
+                datos_campamentos = json.loads(path_campamentos.read_text(encoding='utf-8'))
+            except Exception as e:
+                st.error(f"Error cargando campamentos: {e}")
+                datos_campamentos = None
+        if datos_campamentos is not None:
+            try:
+                gemelo_json = json.loads((data_dir / 'gemelo.json').read_text(encoding='utf-8'))
+                sectores_ids = {s['id'] for s in gemelo_json.get('sectores', [])}
+            except Exception:
+                sectores_ids = set()
+            personas_por_sector = datos_campamentos.get('personas_por_sector') or {}
+            ignorados = [sid for sid, personas in personas_por_sector.items()
+                         if personas > 0 and sid not in sectores_ids]
+            modeladas = sum(personas for sid, personas in personas_por_sector.items()
+                            if personas > 0 and sid in sectores_ids)
+            st.caption(f"Personas en campamentos: {modeladas:,.0f} · "
+                       f"comportamiento {escenario.comportamiento.get('campamentos_comportamiento', 'pesimista')}")
+            if ignorados:
+                st.caption(f"Sectores de C4 que no están en el gemelo: {', '.join(ignorados)}")
+            sin_dato = datos_campamentos.get('sin_dato') or []
+            if sin_dato:
+                st.caption(f"{len(sin_dato)} campamentos sin dato quedan en 0.")
+
         parametros = escenario.parametros_simulacion(semilla=42)
         control = control_salida(parametros)
         if not control["cumple"]:
@@ -395,6 +427,16 @@ def main():
         catalogo = None
         catalogo_sim = None
         grafos = None
+
+    # Campamentos como subsectores: las personas se modelan aparte y el padre no cambia
+    if datos_campamentos is not None and gemelo is not None and catalogo_sim is not None:
+        catalogo_sim, ignorados = agregar_campamentos(
+            catalogo_sim, datos_campamentos.get('personas_por_sector') or {},
+            gemelo.get('poblacion', {}).get('fuente'))
+        escenario.poblacion['campamentos_modelados'] = True
+        ids_nuevos = [sid for sid, s in catalogo_sim['sectores'].items()
+                      if isinstance(s, dict) and s.get('campamento')]
+        parametros = escenario.parametros_simulacion(subsectores_campamento=ids_nuevos)
 
     # Raster de llegada del fuego: salida previa a la alerta por distancia al fuego
     raster_path = ruta_llegada(escenario.caso, data_dir)
@@ -472,7 +514,7 @@ def main():
             )
         elif not barrido:
             st.caption("Ejecute la simulación para llenar el gráfico")
-        aviso_campamentos(escenario)
+        aviso_campamentos(escenario, resultado)
 
     with tab_mapa:
         st.subheader("Convergencia y congestión")
@@ -521,7 +563,7 @@ def main():
                 f"Riesgo por sector: " +
                 " · ".join(f"{s}: {v:.0f}" for s, v in resultado.get('personas_en_riesgo_por_sector', {}).items())
             )
-        aviso_campamentos(escenario)
+        aviso_campamentos(escenario, resultado)
 
     with tab_anim:
         if resultado and gemelo and resultado.get('serie'):
