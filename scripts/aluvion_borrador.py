@@ -10,11 +10,14 @@ No reemplaza la revisión en el mapa: es un punto de partida para geojson.io.
   Camino Otoñal (la última perpendicular que nombra la prensa).
 - Zona de evacuación: buffer de `--ancho-m` alrededor de la trayectoria y del cauce
   canalizado, para incluir las manzanas a ambos lados.
+- Cauce: Quebrada Honda en OSM, natural (stream) y canalizado (ditch); cierres_aluvion.py
+  cierra los tramos a menos de 50 m de él o de la trayectoria (P6-M3).
 
 Uso:
     .venv/bin/python scripts/aluvion_borrador.py [--boca LON,LAT] [--ancho-m 350]
 
-Salidas: insumos/trayectoria_aluvion.geojson, insumos/zona_evacuacion_aluvion.geojson
+Salidas: insumos/trayectoria_aluvion.geojson, insumos/zona_evacuacion_aluvion.geojson,
+insumos/cauce_aluvion.geojson
 """
 import argparse
 import json
@@ -134,7 +137,18 @@ def main():
                            'ancho_m': args.ancho_m, 'nota': nota},
             'geometry': mapping(proyectar(zona, A_LL))}]}, ensure_ascii=False),
         encoding='utf-8')
-    print('guardado', salida / 'trayectoria_aluvion.geojson', 'y zona_evacuacion_aluvion.geojson')
+    salida.joinpath('cauce_aluvion.geojson').write_text(json.dumps({
+        'type': 'FeatureCollection', 'features': [{
+            'type': 'Feature',
+            'properties': {'tipo': tipo, 'fuente': 'osm', 'largo_m': round(geom.length),
+                           'nota': 'Quebrada Honda en OSM (waterway=stream natural, '
+                                   'ditch canalizado)'},
+            'geometry': mapping(proyectar(geom, A_LL))}
+            for tipo, geom in (('natural', cauce), ('canalizado', canal))]}, ensure_ascii=False),
+        encoding='utf-8')
+    print(f'cauce: natural {cauce.length:,.0f} m, canalizado {canal.length:,.0f} m')
+    print('guardado', salida / 'trayectoria_aluvion.geojson',
+          ', zona_evacuacion_aluvion.geojson y cauce_aluvion.geojson')
 
 
 if __name__ == '__main__':

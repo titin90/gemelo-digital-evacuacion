@@ -519,7 +519,7 @@ Lista para trasladar a la documentación general. Cada entrada lleva el punto de
 | P5-S5 | 5 | Supuesto | El comportamiento es igual en todos los sectores por defecto, aunque Elejalde et al. reportan que los niveles socioeconómicos bajos salen más tarde. |
 | P6-M1 | 6 | Método | El aluvión se modela con el pipeline completo simplificado: grafo propio, población por huellas de edificios, 1 o 2 sectores y destinos laterales en altura. |
 | P6-M2 | 6 | Método | Cada tramo se cierra a 16:50 + distancia a lo largo de la trayectoria del flujo / velocidad del flujo. |
-| P6-M3 | 6 | Método | Se cierran las calles nombradas por la prensa y los tramos a menos de 50 m del cauce de Quebrada Honda. |
+| P6-M3 | 6 | Método | Se cierran las calles nombradas por la prensa a 300 m o menos de la trayectoria, y los tramos a menos de 50 m del cauce de Quebrada Honda (natural y canalizado, de OSM) o de la trayectoria. |
 | P6-S1 | 6 | Supuesto | El flujo llega a la boca de Quebrada Honda a las 16:50 y avanza a 3 m/s (editable; rango típico 1–5 m/s, no medido para este evento). |
 | P6-S2 | 6 | Supuesto | Los tramos cerrados por el aluvión no se reabren durante la simulación. |
 | P6-S3 | 6 | Supuesto | Ante el aluvión se evacúa hacia los lados del cauce y en altura; ningún destino queda aguas abajo. |
