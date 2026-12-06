@@ -20,7 +20,7 @@ Implementa la convergencia de rutas y hace que la amenaza entre de verdad en la 
 | A2 | Isócronas → raster de llegada de 10 m → cierres por tramo | [T06](T06-isocronas-a-cierres.md) | A0 (orden) | Hecha |
 | A3 | Salida antes de la alerta cuando el fuego queda a 1 km | [T07](T07-salida-espontanea.md) | A1, A2 | Hecha |
 | A4 | Aviso fijo de campamentos junto al riesgo total | [T04](T04-aviso-campamentos.md) | A1 | Hecha |
-| A5 | Comportamiento por sector y campamentos como subsectores | A5 (abajo) | A4 | Pendiente |
+| A5 | Comportamiento por sector y campamentos como subsectores (integración I-4) | [A5](A5-comportamiento-sector.md) | A3, A4, C4 | Pendiente |
 | A3b *(idea)* | Salida espontánea probabilística: cada persona sale con probabilidad p(d_F), creciente al acercarse el frente del fuego (distancia d_F a su posición), en vez del umbral fijo de 1 km. Solo anotada, sin desarrollar | Por escribir | A3 | Idea |
 | A6 *(opcional)* | Spillback: capacidad de almacenamiento por tramo, entrada condicionada a espacio, espera en el origen y regla anti-bloqueo (estilo MATSim). Se decide con la marca de cola desbordada y la población real | Por escribir | A0, integración I-1 | Opcional |
 
@@ -62,21 +62,7 @@ Interfaz I3 del plan: cada caso tiene su carpeta de datos.
 
 ## A5 · Comportamiento por sector y campamentos
 
-Contexto: `docs/producto.md` pide comportamiento «ajustable por sector», y el punto 8 de `docs/conclusiones-datos.md` (P8-S1) pide que la población de campamentos use el escenario pesimista por defecto. C4 entrega `campamentos_por_sector` (interfaz I5).
-
-**Archivos:** `src/simulacion/simulador.py`, `src/config/escenario.py` (tu zona), `src/gemelo/adapter.py`, `app/main.py`, `tests/test_comportamiento_sector.py` (nuevo).
-
-1. **Simulador.** Nuevo parámetro `'comportamiento_por_sector': {}` en `DEFAULT_PARAMS`. Es un dict `{sector_id: {clave: valor}}`, donde las claves posibles son `pct_sale_antes`, `pct_no_sale`, `pct_obedece`, `tiempo_salida` y `proporcion_auto_pie`. En `_inicializar_grupos`, los parámetros de cada sector son los globales sobrescritos por los de su entrada.
-2. **Subsectores.** Un sector del catálogo puede traer `'rutas_de': '<sector_padre>'`. `_rutas_para(sector, …)` usa las rutas del padre cuando existe `rutas_de`. El resultado de `simular` agrega `'personas_en_riesgo_campamentos'`: la suma del riesgo de los sectores con `'campamento': True`.
-3. **Escenario.** En `_defaults_comportamiento` agrega `"por_sector": {}` y `"campamentos_comportamiento": "pesimista"  # P8-S1`. `parametros_simulacion` traduce `por_sector` (claves del escenario → claves del simulador, como ya hace con las globales) a `comportamiento_por_sector`.
-4. **Adapter.** `agregar_campamentos(catalogo_sim, personas_por_sector, fuente_poblacion)`: por cada sector con personas en campamentos crea `'<id>-campamento'` con `rutas_de`, `campamento: True` y esas personas.
-   - Si `fuente_poblacion` es `huellas`, esas personas se **restan** del sector padre (ya estaban contadas; P8-M2).
-   - Si es `censo_2017`, se **suman** (no estaban censadas).
-5. **App.** Si existe `data/campamentos_por_sector.json` (lo genera C4 en la integración), `campamentos_modelados` pasa a `True`. Los subsectores reciben el comportamiento de `campamentos_comportamiento`, cargado con `cargar_comportamiento`. En lugar del aviso de A4 se muestra «Personas en riesgo en campamentos: N».
-6. **Tests:**
-   - un sector con override de `pct_no_sale` cambia la población que no sale solo en ese sector;
-   - un subsector con `rutas_de` usa las rutas del padre;
-   - con fuente `huellas` la población total no cambia, y con `censo_2017` aumenta.
+La especificación completa está en [A5-comportamiento-sector.md](A5-comportamiento-sector.md). Reemplaza la versión anterior de esta sección: agrega `sector_rutas` en el simulador para que los subsectores usen las rutas, los destinos y el plan del padre, hereda la llegada del fuego (A3), lee la fuente de población del gemelo y comparte la traducción de comportamiento con `parametros_simulacion`.
 
 ## Al terminar el flujo
 
