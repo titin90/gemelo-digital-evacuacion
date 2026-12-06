@@ -260,7 +260,7 @@ La tabla viene de `docs/conclusiones-datos.md`, que registra las decisiones sobr
 | P5-S5 | 5 | Supuesto | El comportamiento es igual en todos los sectores por defecto, aunque Elejalde et al. reportan que los niveles socioeconómicos bajos salen más tarde. |
 | P6-M1 | 6 | Método | El aluvión se modela con el pipeline completo simplificado: grafo propio, población por huellas de edificios, 1 o 2 sectores y destinos laterales en altura. |
 | P6-M2 | 6 | Método | Cada tramo se cierra a 16:50 + distancia a lo largo de la trayectoria del flujo / velocidad del flujo. |
-| P6-M3 | 6 | Método | Se cierran las calles nombradas por la prensa y los tramos a menos de 50 m del cauce de Quebrada Honda. |
+| P6-M3 | 6 | Método | Se cierran las calles nombradas por la prensa a 300 m o menos de la trayectoria, y los tramos a menos de 50 m del cauce de Quebrada Honda (natural y canalizado, de OSM) o de la trayectoria. |
 | P6-S1 | 6 | Supuesto | El flujo llega a la boca de Quebrada Honda a las 16:50 y avanza a 3 m/s (editable; rango típico 1–5 m/s, no medido para este evento). |
 | P6-S2 | 6 | Supuesto | Los tramos cerrados por el aluvión no se reabren durante la simulación. |
 | P6-S3 | 6 | Supuesto | Ante el aluvión se evacúa hacia los lados del cauce y en altura; ningún destino queda aguas abajo. |
@@ -277,6 +277,7 @@ La tabla viene de `docs/conclusiones-datos.md`, que registra las decisiones sobr
 | P8-M3 | 8 | Método | La plataforma muestra aparte las personas en riesgo que viven en campamentos, o un aviso si no se modelaron. |
 | P8-S1 | 8 | Supuesto | La población de campamentos se comporta por defecto según el escenario pesimista del punto 5 (editable). |
 | P8-L1 | 8 | Límite | Si no hay catastro ni polígonos confiables, el modelo no representa a la población de campamentos, que concentró la mayoría de las víctimas de 2024. |
+| P8-L2 | 8 | Límite | Los hogares del catastro de Minvu son un piso: en la zona quemada de Viña suman unos 1.200, frente a 2.175 viviendas de campamento afectadas según el municipio. |
 
 ## Plan de trabajo
 

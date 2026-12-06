@@ -58,9 +58,15 @@ def por_edge(cierres):
 
 def test_calle_de_prensa_a_1km_se_cierra_a_las_165533():
     c = por_edge(cierres_aluvion(grafo(), trayectoria(), HORA_BOCA))['1-2-0']
-    esperado = datetime.fromisoformat('2026-10-08T16:55:33.333-03:00')
+    esperado = datetime.fromisoformat('2026-10-08T16:55:33-03:00')
     assert abs((datetime.fromisoformat(c['closes_at']) - esperado).total_seconds()) <= 5
     assert c['confidence'] == pytest.approx(0.6)
+
+
+def test_closes_at_redondeado_a_segundos():
+    for c in cierres_aluvion(grafo(), trayectoria(), HORA_BOCA):
+        assert datetime.fromisoformat(c['closes_at']).microsecond == 0
+        assert '.' not in c['closes_at']
 
 
 def test_tramo_sin_nombre_a_30m_del_cauce_se_cierra_con_confianza_04():
@@ -76,7 +82,8 @@ def test_tramo_a_200m_sin_nombre_de_prensa_no_se_cierra():
 def test_av_la_plaza_coincide_con_avenida_la_plaza():
     assert normalizar_calle('Av. La Plaza') == normalizar_calle('Avenida La Plaza')
     assert es_calle_de_prensa('Av. La Plaza')
-    c = por_edge(cierres_aluvion(grafo(), trayectoria(), HORA_BOCA))['7-8-0']
+    c = por_edge(cierres_aluvion(grafo(), trayectoria(), HORA_BOCA,
+                                 max_dist_prensa_m=None))['7-8-0']
     assert c['confidence'] == pytest.approx(0.6)
     # se proyecta a 1,5 km de la boca: 16:50 + 500 s
     hora = datetime.fromisoformat(c['closes_at'])
@@ -91,16 +98,31 @@ def test_nombres_sin_tildes_mayusculas_y_listas_de_osm():
     assert not es_calle_de_prensa(None)
 
 
-def test_cauce_explicito_reemplaza_a_la_trayectoria():
-    # cauce desplazado 170 m al norte: el tramo a 200 m queda a 30 m del cauce
+def test_cauce_explicito_se_suma_a_la_trayectoria():
+    # cauce desplazado 170 m al norte: el tramo a 200 m queda a 30 m del cauce,
+    # y el tramo a 30 m de la trayectoria sigue cerrado
     cauce = LineString([ll(X0, Y0 + 170), ll(X0 + 2000, Y0 + 170)])
     c = por_edge(cierres_aluvion(grafo(), trayectoria(), HORA_BOCA, cauce=cauce))
     assert '5-6-0' in c and c['5-6-0']['confidence'] == pytest.approx(0.4)
-    assert '3-4-0' not in c
+    assert '3-4-0' in c
+
+
+def test_calle_de_prensa_lejos_de_la_trayectoria_no_se_cierra():
+    # «Av. La Plaza» está a 500 m: con límite de 300 m queda fuera
+    c = por_edge(cierres_aluvion(grafo(), trayectoria(), HORA_BOCA, max_dist_prensa_m=300))
+    assert '7-8-0' not in c
+    assert '1-2-0' in c
+
+
+def test_calle_de_prensa_lejos_pero_junto_al_cauce_se_cierra_por_buffer():
+    cauce = LineString([ll(X0 + 1400, Y0 + 520), ll(X0 + 1600, Y0 + 520)])
+    c = por_edge(cierres_aluvion(grafo(), trayectoria(), HORA_BOCA, cauce=cauce))
+    assert c['7-8-0']['confidence'] == pytest.approx(0.4)
 
 
 def test_grafo_simple_y_orden_por_hora():
-    cierres = cierres_aluvion(grafo(multi=False), trayectoria(), HORA_BOCA)
+    cierres = cierres_aluvion(grafo(multi=False), trayectoria(), HORA_BOCA,
+                              max_dist_prensa_m=None)
     assert {'1-2-0', '3-4-0', '7-8-0'} <= set(por_edge(cierres))
     horas = [c['closes_at'] for c in cierres]
     assert horas == sorted(horas)
@@ -126,6 +148,7 @@ def test_script_escribe_el_contrato(tmp_path):
     salida = tmp_path / 'cierres.json'
     subprocess.run([sys.executable, str(ROOT / 'scripts/cierres_aluvion.py'),
                     '--trayectoria', str(path_tray), '--grafo', str(path_grafo),
+                    '--cauce', str(tmp_path / 'no_existe.geojson'),
                     '--salida', str(salida)], check=True, capture_output=True)
     contrato = json.loads(salida.read_text())
     assert contrato['case'] == 'aluvion_2026'
