@@ -7,135 +7,175 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
     --ink:#0f172a; --mut:#64748b; --line:#e2e8f0; --bg:#f8fafc; --navy:#1e3a5f;
-    --ev:#15803d; --ca:#d97706; --ri:#b91c1c; --casa:#cbd5e1;
+    --casa:#94a3b8; --calle:#f59e0b; --salvo:#16a34a; --riesgo:#dc2626;
+    --fuego:#fb923c; --frente:#ea580c; --cortada:#111827;
   }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; font:13px/1.45 'IBM Plex Sans', system-ui, sans-serif; color:var(--ink); }
-  #app { display:grid; grid-template-columns: 1fr 330px; grid-template-rows: 1fr auto; height:100%;
+  #app { display:grid; grid-template-columns: 1fr 320px; grid-template-rows: 1fr 116px; height:100%;
          border:1px solid var(--line); border-radius:8px; overflow:hidden; }
   #mapa { grid-row:1; grid-column:1; background:#eef2f6; position:relative; }
-  #flujo { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:450; }
-  #panel { grid-row:1 / span 2; grid-column:2; border-left:1px solid var(--line); padding:18px 18px 12px; overflow:auto; background:var(--bg); }
-  #barra { grid-row:2; grid-column:1; display:flex; gap:14px; align-items:center; padding:10px 14px; border-top:1px solid var(--line); background:#fff; }
-  #barra input[type=range] { flex:1; accent-color:var(--navy); }
-  button { font:inherit; font-weight:500; display:inline-flex; align-items:center; gap:8px; padding:7px 14px;
-           border:0; background:var(--navy); color:#fff; border-radius:6px; cursor:pointer; min-width:116px; justify-content:center; }
-  button:hover { background:#16304f; }
-  button svg { width:12px; height:12px; fill:currentColor; }
-  select { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
-  .eyebrow { font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--mut); margin:0 0 10px; }
-  .reloj { font-size:38px; font-weight:600; font-variant-numeric:tabular-nums; line-height:1; letter-spacing:-.01em; }
-  .sub { color:var(--mut); margin:6px 0 16px; }
-  .stack { display:flex; height:10px; border-radius:5px; overflow:hidden; background:var(--casa); margin:4px 0 12px; }
-  .stack div { height:100%; transition: width .15s; }
-  .cifras { display:grid; grid-template-columns: 1fr auto; gap:5px 8px; font-variant-numeric:tabular-nums; }
+  .leaflet-tile-pane { filter: grayscale(1) contrast(.85) brightness(1.08); }
+  .capa { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; }
+  #lienzo-puntos { z-index:430; }
+  #lienzo-flujo { z-index:450; }
+  #panel { grid-row:1 / span 2; grid-column:2; border-left:1px solid var(--line); padding:16px 16px 12px; overflow:auto; background:var(--bg); }
+  #linea { grid-row:2; grid-column:1; border-top:1px solid var(--line); background:#fff; display:grid;
+           grid-template-columns:auto 1fr; gap:6px 14px; padding:10px 14px 8px; align-items:center; }
+  #controles { display:flex; flex-direction:column; gap:6px; }
+  button { font:inherit; font-weight:500; display:inline-flex; align-items:center; gap:8px; padding:6px 12px;
+           border:1px solid var(--navy); background:#fff; color:var(--navy); border-radius:6px; cursor:pointer; justify-content:center; white-space:nowrap; }
+  button.primario { background:var(--navy); color:#fff; }
+  button:hover { filter:brightness(.95); }
+  button svg { width:11px; height:11px; fill:currentColor; }
+  select { font:inherit; padding:3px 6px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
+  #grafico { width:100%; height:96px; cursor:pointer; display:block; user-select:none; }
+  #grafico text { font:10.5px 'IBM Plex Sans', system-ui, sans-serif; fill:var(--mut); }
+
+  /* Tarjeta del relato sobre el mapa */
+  #relato { position:absolute; z-index:800; top:14px; left:50%; transform:translateX(-50%); width:min(560px, calc(100% - 120px));
+            background:rgba(255,255,255,.97); border:1px solid var(--line); border-left:4px solid var(--navy); border-radius:8px;
+            box-shadow:0 6px 24px rgba(15,23,42,.14); padding:12px 16px; transition:opacity .35s; opacity:0; pointer-events:none; }
+  #relato.visible { opacity:1; }
+  #relato .hora { font-size:12px; font-weight:600; color:var(--mut); letter-spacing:.04em; }
+  #relato .tit { font-size:18px; font-weight:600; line-height:1.25; margin:2px 0 4px; }
+  #relato .txt { font-size:14px; color:#334155; }
+  #relato.ev-alerta { border-left-color:var(--navy); } #relato.ev-amenaza, #relato.ev-cierre { border-left-color:var(--frente); }
+  #relato.ev-final { border-left-color:var(--riesgo); } #relato.ev-pico { border-left-color:var(--calle); }
+
+  /* Leyenda sobre el mapa */
+  #leyenda { position:absolute; z-index:800; left:10px; bottom:10px; background:rgba(255,255,255,.95); border:1px solid var(--line);
+             border-radius:8px; padding:8px 11px; font-size:11.5px; line-height:1.3; max-width:250px; }
+  #leyenda b { display:block; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--mut); margin:6px 0 3px; }
+  #leyenda b:first-child { margin-top:0; }
+  #leyenda div { display:flex; align-items:center; gap:7px; margin:2px 0; }
+  #leyenda .puntos { display:grid; grid-template-columns:1fr 1fr; gap:1px 10px; }
+  .pt { width:8px; height:8px; border-radius:50%; flex:none; }
+  .sw { width:20px; height:10px; flex:none; border-radius:2px; }
+  .ln { width:20px; height:0; flex:none; }
+
+  .eyebrow { font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--mut); margin:0 0 8px; }
+  .reloj { font-size:36px; font-weight:600; font-variant-numeric:tabular-nums; line-height:1; letter-spacing:-.01em; }
+  .sub { color:var(--mut); margin:5px 0 14px; }
+  .cifras { display:grid; grid-template-columns: 1fr auto; gap:6px 8px; font-variant-numeric:tabular-nums; font-size:13.5px; }
   .cifras b { font-weight:600; text-align:right; }
-  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:8px; vertical-align:0; }
-  h2 { font-size:11px; font-weight:600; margin:20px 0 8px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); }
-  .sector { border:1px solid var(--line); border-left:3px solid; padding:7px 10px; margin:6px 0; background:#fff; border-radius:4px; }
-  .sector b { display:block; font-weight:600; margin-bottom:2px; }
-  .modo { display:inline-block; min-width:42px; font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; color:var(--mut); }
-  .alerta { color:var(--ri); }
-  .ley div { margin:5px 0; display:flex; align-items:center; }
-  .ley-nota { font-size:11px; color:var(--mut); margin:6px 0 0; line-height:1.35; }
-  .lin { display:inline-block; width:22px; height:4px; margin-right:10px; border-radius:2px; flex:none; }
-  .pto { display:inline-block; width:11px; height:11px; margin:0 15px 0 5px; flex:none; }
-  .evento { border:1px solid var(--line); background:#fff; border-radius:6px; padding:8px 10px; margin-top:12px; }
-  .evento div { display:flex; justify-content:space-between; gap:8px; }
-  .evento span { color:var(--mut); }
-  .nota { color:var(--mut); font-size:12px; margin-top:16px; border-top:1px solid var(--line); padding-top:10px; }
+  .cifras .pt { display:inline-block; margin-right:8px; width:10px; height:10px; vertical-align:-1px; }
+  .stack { display:flex; height:8px; border-radius:4px; overflow:hidden; background:var(--casa); margin:2px 0 12px; }
+  .stack div { height:100%; }
+  h2 { font-size:11px; font-weight:600; margin:18px 0 8px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); }
+  .momento { display:grid; grid-template-columns:42px 1fr; gap:8px; padding:6px 8px; border-radius:6px; cursor:pointer; border:1px solid transparent; }
+  .momento:hover { background:#fff; border-color:var(--line); }
+  .momento.activo { background:#fff; border-color:var(--navy); }
+  .momento span { font-weight:600; font-variant-numeric:tabular-nums; color:var(--mut); }
+  .momento.pasado span { color:var(--ink); }
+  details { margin-top:6px; }
+  summary { cursor:pointer; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); margin:14px 0 6px; }
+  .sector { border:1px solid var(--line); padding:6px 9px; margin:5px 0; background:#fff; border-radius:4px; font-size:12px; }
+  .sector b { display:block; font-weight:600; }
+  .modo { display:inline-block; min-width:40px; font-size:10px; font-weight:600; text-transform:uppercase; color:var(--mut); }
+  .alerta { color:var(--riesgo); }
+  .nota { color:var(--mut); font-size:11.5px; margin-top:14px; border-top:1px solid var(--line); padding-top:8px; }
   .leaflet-tooltip { font:12px 'IBM Plex Sans', system-ui, sans-serif; }
   .fuego-img { image-rendering: auto; }
+  .etq-sector { background:transparent; border:0; box-shadow:none; font-weight:600; font-size:11px; color:#334155;
+                text-shadow:0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+  .etq-sector::before { display:none; }
 </style>
 </head>
 <body>
 <div id="app">
-  <div id="mapa"></div>
+  <div id="mapa">
+    <div id="relato"><div class="hora" id="r-hora"></div><div class="tit" id="r-tit"></div><div class="txt" id="r-txt"></div></div>
+    <div id="leyenda">
+      <b id="ley-pp">Cada punto: 10 residentes</b>
+      <div class="puntos">
+        <div><span class="pt" style="background:var(--casa)"></span>En su casa</div>
+        <div><span class="pt" style="background:var(--calle)"></span>Evacuando</div>
+        <div><span class="pt" style="background:var(--salvo)"></span>A salvo</div>
+        <div><span class="pt" style="background:var(--riesgo)"></span>En riesgo</div>
+      </div>
+      <b>Amenaza</b>
+      <div id="ley-zona"><span class="sw" style="background:var(--fuego);opacity:.45"></span><span id="ley-zona-txt">Zona alcanzada por el fuego</span></div>
+      <div id="ley-frente"><span class="ln" style="border-top:3px solid var(--frente)"></span>Frente actual</div>
+      <div><span class="ln" style="border-top:3px dashed var(--cortada)"></span>Calle cortada</div>
+      <b>Evacuación</b>
+      <div><span class="ln" style="border-top:5px solid var(--calle);opacity:.7"></span>Calle con gente (grosor = cantidad)</div>
+      <div><span class="ln" style="border-top:6px solid var(--navy);opacity:.25"></span>Ruta asignada por el sistema</div>
+      <div><span class="pt" style="background:#fff;border:3px solid var(--salvo);width:12px;height:12px"></span>Punto de encuentro</div>
+    </div>
+  </div>
   <aside id="panel">
     <p class="eyebrow" id="titulo"></p>
     <div class="reloj" id="reloj">--:--</div>
     <div class="sub" id="rel"></div>
-
-    <div class="stack" id="stack">
-      <div id="b-ev" style="background:var(--ev)"></div>
-      <div id="b-ca" style="background:var(--ca)"></div>
-      <div id="b-ri" style="background:var(--ri)"></div>
-    </div>
+    <div class="stack"><div id="b-salvo" style="background:var(--salvo)"></div><div id="b-calle" style="background:var(--calle)"></div><div id="b-riesgo" style="background:var(--riesgo)"></div></div>
     <div class="cifras">
-      <span><span class="dot" style="background:var(--ev)"></span>A salvo en destino</span><b id="n-ev"></b>
-      <span><span class="dot" style="background:var(--ca)"></span>Evacuando</span><b id="n-ca"></b>
-      <span><span class="dot" style="background:var(--ri)"></span><span id="lbl-ri">En riesgo</span></span><b id="n-ri"></b>
-      <span><span class="dot" style="background:var(--casa)"></span>Aún en su vivienda</span><b id="n-casa"></b>
+      <span><span class="pt" style="background:var(--casa)"></span>En su casa</span><b id="n-casa"></b>
+      <span><span class="pt" style="background:var(--calle)"></span>Evacuando</span><b id="n-calle"></b>
+      <span><span class="pt" style="background:var(--salvo)"></span>A salvo en destino</span><b id="n-salvo"></b>
+      <span><span class="pt" style="background:var(--riesgo)"></span><span id="lbl-riesgo">En riesgo</span></span><b id="n-riesgo"></b>
     </div>
-    <div id="eventos"></div>
 
-    <h2>Rutas asignadas por el sistema</h2>
-    <div id="sectores"></div>
+    <h2>Momentos clave</h2>
+    <div id="momentos"></div>
 
-    <h2>Simbología</h2>
-    <div class="ley" id="ley">
-      <div id="ley-frente"><span class="lin" style="background:#ef4444;opacity:.55"></span>Avance de la amenaza</div>
-      <div id="ley-isoc" style="display:none"><span class="lin" style="background:none;border-top:1px dashed #b91c1c;opacity:.6;height:0;border-radius:0"></span>Isócrona registrada (contorno)</div>
-      <div><span class="lin" style="background:#1f2937"></span>Calle cerrada</div>
-      <div><span class="lin" style="background:linear-gradient(90deg,#fcd34d,#d97706,#7f1d1d)"></span>Personas en la calle (grosor = cantidad)</div>
-      <div><span class="lin" style="background:#2563eb;opacity:.35;height:7px"></span>Ruta asignada (color del sector)</div>
-      <div><span class="pto" style="background:#15803d;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 3px #15803d"></span>Punto de encuentro</div>
-      <div><span class="pto" style="background:#475569;transform:rotate(45deg)"></span>Salida del área</div>
-      <div id="ley-flujo"><span class="pto" style="background:#1d4ed8;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 3px #1d4ed8"></span><span class="pto" style="background:#7c3aed;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 3px #7c3aed"></span>Flujo de personas (puntos en movimiento; a pie / en auto)</div>
-      <div class="ley-nota" id="ley-flujo-nota">Dirección y velocidad relativa reales; la posición de cada punto es ilustrativa</div>
-    </div>
-    <p class="nota">Cifras bajo los supuestos del escenario: personas en riesgo, no víctimas.</p>
+    <details>
+      <summary>Rutas asignadas por sector</summary>
+      <div id="sectores"></div>
+    </details>
+    <p class="nota">Personas en riesgo bajo los supuestos del escenario, no víctimas. La posición de cada punto
+      dentro de su sector es aproximada.</p>
   </aside>
-  <div id="barra">
-    <button id="play" type="button"></button>
-    <input type="range" id="slider" min="0" value="0" step="0.05" aria-label="Minuto de la simulación">
-    <select id="vel" aria-label="Velocidad">
-      <option value="1000">1x</option><option value="500" selected>2x</option><option value="200">5x</option>
-    </select>
+  <div id="linea">
+    <div id="controles">
+      <button id="relatar" class="primario" type="button"></button>
+      <div style="display:flex;gap:6px">
+        <button id="play" type="button" style="flex:1"></button>
+        <select id="vel" aria-label="Velocidad"><option value="1000">1x</option><option value="500" selected>2x</option><option value="200">5x</option></select>
+      </div>
+    </div>
+    <svg id="grafico" aria-label="Línea de tiempo de la evacuación"></svg>
   </div>
 </div>
 <script>
 const D = /*__DATOS__*/null;
 
-const ICONO_PLAY = '<svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z"/></svg>Reproducir';
-const ICONO_PAUSA = '<svg viewBox="0 0 12 12"><path d="M2 1h3v10H2zM7 1h3v10H7z"/></svg>Pausar';
-const fmt = n => n.toLocaleString('es-CL');
+const C = { casa:'#94a3b8', calle:'#f59e0b', salvo:'#16a34a', riesgo:'#dc2626', fuego:'#fb923c', frente:'#ea580c',
+            cortada:'#111827', navy:'#1e3a5f', flujo:'#b45309' };
+const ICONO = {
+  play: '<svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z"/></svg>',
+  pausa: '<svg viewBox="0 0 12 12"><path d="M2 1h3v10H2zM7 1h3v10H7z"/></svg>',
+};
+const fmt = n => Math.round(n).toLocaleString('es-CL');
 const [ah, am] = D.alerta.split(':').map(Number);
 const hora = t => { const m = Math.round(ah * 60 + am + t); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(((m % 60) + 60) % 60).padStart(2, '0'); };
 const amenaza = D.amenaza || 'el fuego';
+const esFuego = amenaza.includes('fuego');
 const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EVENTOS = D.eventos || [];
 
 document.getElementById('titulo').textContent = D.titulo;
-document.getElementById('lbl-ri').textContent = `En riesgo (los alcanzó ${amenaza})`;
+document.getElementById('lbl-riesgo').textContent = `En riesgo (los alcanzó ${amenaza})`;
+document.getElementById('ley-pp').textContent = `Cada punto: ${D.personas_por_punto || 10} residentes`;
+if (!esFuego) document.getElementById('ley-zona-txt').textContent = `Zona alcanzada por ${amenaza}`;
 if (D.fuego) {
-  document.getElementById('ley-frente').innerHTML = '<span class="lin" style="background:linear-gradient(90deg,#ef4444,#7f1d1d)"></span>Fuego (avance continuo, interpolado entre isócronas)';
-  if (D.frentes.length) document.getElementById('ley-isoc').style.display = 'flex';
-} else if (!D.frentes.length) {
-  document.getElementById('ley-frente').remove();
-}
+  document.getElementById('ley-zona-txt').textContent = 'Zona alcanzada (avance continuo, interpolado entre isócronas)';
+  document.getElementById('ley-frente').innerHTML = '<span class="ln" style="border-top:2px dashed var(--frente)"></span>Isócrona registrada (contorno)';
+  if (!D.frentes.length) document.getElementById('ley-frente').remove();
+} else if (!D.frentes.length) { document.getElementById('ley-zona').remove(); document.getElementById('ley-frente').remove(); }
 
+// ---------- Mapa ----------
 const map = L.map('mapa', { preferCanvas: true, zoomControl: true });
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19, opacity: .5 }).addTo(map);
-map.fitBounds(D.bbox, { padding: [20, 20] });
-// En una pestaña oculta (Streamlit) el mapa nace con tamaño 0: se reencuadra al hacerse visible
-let encuadrado = false;
-let tau = 0;
-new ResizeObserver(() => {
-  const el = document.getElementById('mapa');
-  if (!el.clientWidth || !el.clientHeight) return;
-  map.invalidateSize();
-  ajustarCanvas();
-  refrescarCache();
-  limpiarCanvas();
-  if (!encuadrado) { map.fitBounds(D.bbox, { padding: [20, 20] }); encuadrado = true; refrescarCache(); limpiarCanvas(); }
-}).observe(document.getElementById('mapa'));
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map);
+map.fitBounds(D.cerca || D.bbox, { padding: [20, 20] });
 const lienzo = L.canvas({ padding: .5 });
 
-// Fuego continuo: imagen desde el raster de llegada (si el visor tiene raster)
+// Fuego continuo: imagen desde el raster de llegada (si el visor tiene raster).
+// Celda con llegada a (décimas de minuto): últimos 2 min = frente; hasta 10 min = activo; después = zona alcanzada.
 let fuegoCanvas = null, fuegoOverlay = null, fuegoData = null, ctxFuego = null, ultimoTauFuego = null;
 function dibujarFuego(tau) {
   const w = D.fuego.w, h = D.fuego.h;
@@ -145,15 +185,15 @@ function dibujarFuego(tau) {
   for (let i = 0, p = 0; i < w * h; i++, p += 4) {
     const a = fuegoData[i];
     if (a === 32767) continue;
-    const antiguedad = tauDec - a;   // décimas de minuto desde que llegó el fuego
-    if (antiguedad < 0) continue;   // a > tau: transparente
-    if (antiguedad < 20) {          // últimos 2 min
-      data[p] = 249; data[p + 1] = 115; data[p + 2] = 22; data[p + 3] = Math.round(0.85 * 255);
-    } else if (antiguedad < 100) {  // frente activo (tau − 10 < a ≤ tau)
-      const alfa = 0.75 - 0.003 * antiguedad;
-      data[p] = 239; data[p + 1] = 68; data[p + 2] = 68; data[p + 3] = Math.round(alfa * 255);
-    } else {                         // quemado (a ≤ tau − 10)
-      data[p] = 127; data[p + 1] = 29; data[p + 2] = 29; data[p + 3] = Math.round(0.30 * 255);
+    const antiguedad = tauDec - a;
+    if (antiguedad < 0) continue;
+    if (antiguedad < 20) {          // frente: últimos 2 min (--frente)
+      data[p] = 234; data[p + 1] = 88; data[p + 2] = 12; data[p + 3] = 217;
+    } else if (antiguedad < 100) {  // activo: hasta 10 min, se desvanece hacia la zona alcanzada
+      const alfa = 0.70 - 0.0045 * antiguedad;
+      data[p] = 249; data[p + 1] = 115; data[p + 2] = 22; data[p + 3] = Math.round(alfa * 255);
+    } else {                         // zona alcanzada (--fuego, como el relleno de las isócronas)
+      data[p] = 251; data[p + 1] = 146; data[p + 2] = 60; data[p + 3] = 64;
     }
   }
   ctxFuego.putImageData(img, 0, 0);
@@ -170,44 +210,184 @@ if (D.fuego) {
   fuegoCanvas.width = D.fuego.w;
   fuegoCanvas.height = D.fuego.h;
   ctxFuego = fuegoCanvas.getContext('2d');
-  dibujarFuego(0);
+  dibujarFuego(-1e9);
   fuegoOverlay = L.imageOverlay(fuegoCanvas.toDataURL(), D.fuego.bounds, {
     opacity: 1, interactive: false, pane: 'overlayPane', zIndex: 0, className: 'fuego-img',
   }).addTo(map);
   if (fuegoOverlay._image) fuegoOverlay._image.style.zIndex = '0';
 }
-
-// Partículas de flujo: canvas superpuesto al mapa. La posición avanza con un reloj propio
-// (performance.now()), no con el tiempo simulado: muestran sentido y velocidad relativa.
-const canvasFlujo = document.createElement('canvas');
-canvasFlujo.id = 'flujo';
-document.getElementById('mapa').appendChild(canvasFlujo);
-const ctxFlujo = canvasFlujo.getContext('2d');
-const hayFlujo = (D.cuadros || []).some(c => (c.fl || []).length);
-if (!hayFlujo) {
-  const l = document.getElementById('ley-flujo'); if (l) l.remove();
-  const n = document.getElementById('ley-flujo-nota'); if (n) n.remove();
+function actualizarFuego(tau) {
+  if (!fuegoData || (ultimoTauFuego !== null && Math.abs(tau - ultimoTauFuego) < 0.1)) return;
+  ultimoTauFuego = tau;
+  dibujarFuego(tau);
+  fuegoOverlay.setUrl(fuegoCanvas.toDataURL());
 }
-const PERSONAS_POR_PARTICULA = Math.max(1, Math.ceil(Math.max(...(D.cuadros || []).map(c => c.ca)) / 1500));
-const VEL_PX_S = { pie: 12, auto: 40 };
+
+function nuevaCapa(id) {
+  const c = document.createElement('canvas');
+  c.id = id; c.className = 'capa';
+  document.getElementById('mapa').appendChild(c);
+  return c;
+}
+const canvasPuntos = nuevaCapa('lienzo-puntos'), ctxPuntos = canvasPuntos.getContext('2d');
+const canvasFlujo = nuevaCapa('lienzo-flujo'), ctxFlujo = canvasFlujo.getContext('2d');
+
+let tau = 0;
+let encuadrado = false;
+new ResizeObserver(() => {
+  const el = document.getElementById('mapa');
+  if (!el.clientWidth || !el.clientHeight) return;
+  map.invalidateSize();
+  if (!encuadrado) { map.fitBounds(D.cerca || D.bbox, { padding: [20, 20] }); encuadrado = true; }
+  ajustarCanvas(); proyectar(); refrescarCache(); limpiarFlujo(); dibujarPuntos(true);
+  dibujarGrafico();
+}).observe(document.getElementById('app'));
 
 function ajustarCanvas() {
   const el = document.getElementById('mapa');
   const w = el.clientWidth, h = el.clientHeight;
   if (!w || !h) return;
   const dpr = window.devicePixelRatio || 1;
-  canvasFlujo.width = Math.round(w * dpr);
-  canvasFlujo.height = Math.round(h * dpr);
-  canvasFlujo.style.width = w + 'px';
-  canvasFlujo.style.height = h + 'px';
-  ctxFlujo.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const [cv, cx] of [[canvasPuntos, ctxPuntos], [canvasFlujo, ctxFlujo]]) {
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    cv.style.width = w + 'px'; cv.style.height = h + 'px';
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
 }
-
-function limpiarCanvas() {
+function limpiarFlujo() {
   const el = document.getElementById('mapa');
   ctxFlujo.clearRect(0, 0, el.clientWidth, el.clientHeight);
 }
+map.on('zoomend moveend', () => { proyectar(); refrescarCache(); limpiarFlujo(); dibujarPuntos(true); });
+map.on('zoomstart movestart', () => { const el = document.getElementById('mapa'); ctxPuntos.clearRect(0, 0, el.clientWidth, el.clientHeight); });
 
+// Sectores: contorno neutro con su nombre
+const capaSector = {};
+D.sectores.forEach(s => {
+  const corto = s.nombre.split('·')[0].trim();
+  const repetido = D.sectores.filter(x => x.nombre.split('·')[0].trim() === corto).length > 1;
+  const etiqueta = repetido ? `${corto} (${s.nombre.split('salida por').pop().trim()})` : corto;
+  capaSector[s.id] = L.geoJSON(s.geom, { style: { color: '#475569', weight: 1.3, fill: false, dashArray: '5 5' } })
+    .bindTooltip(etiqueta, { permanent: true, direction: 'center', className: 'etq-sector' }).addTo(map);
+});
+function resaltarSectores(ids) {
+  for (const [id, capa] of Object.entries(capaSector)) {
+    const on = ids && ids.includes(id);
+    capa.setStyle(on ? { color: C.frente, weight: 3, dashArray: null, fill: true, fillColor: C.frente, fillOpacity: .06 }
+                     : { color: '#475569', weight: 1.3, dashArray: '5 5', fill: false });
+  }
+}
+
+// Amenaza: zona alcanzada (acumulada) y frente actual
+// Con raster, la zona la dibuja el fuego continuo y las isócronas quedan solo como contorno de referencia
+const capasZona = D.fuego ? [] : D.frentes.map(f => L.geoJSON(f.geom, { style: { stroke: false, fillColor: C.fuego, fillOpacity: .22 }, interactive: false }));
+const capasBorde = D.frentes.map(f => L.geoJSON(f.geom, { style: D.fuego
+  ? { color: C.frente, weight: 1.5, dashArray: '4 4', opacity: .7, fill: false }
+  : { color: C.frente, weight: 2.5, fill: false }, interactive: false }));
+let frentesVisibles = -1;
+function dibujarAmenaza(t) {
+  const n = D.frentes.filter(f => f.t <= t).length;
+  if (n === frentesVisibles) return;
+  frentesVisibles = n;
+  capasZona.forEach((c, i) => i < n ? c.addTo(map) : map.removeLayer(c));
+  capasBorde.forEach((c, i) => (D.fuego ? i < n : i === n - 1) ? c.addTo(map) : map.removeLayer(c));
+}
+
+const capaRutas = L.layerGroup().addTo(map);
+
+// Calles cortadas
+const cerradas = Object.entries(D.cierre).map(([i, t]) => [Number(i), t]).sort((a, b) => a[1] - b[1]);
+const lineaCerrada = {};
+let cierreIdx = 0;
+function dibujarCierres(t) {
+  while (cierreIdx < cerradas.length && cerradas[cierreIdx][1] <= t) {
+    const [i] = cerradas[cierreIdx];
+    if (!lineaCerrada[i]) lineaCerrada[i] = L.polyline(D.tramos[i], { renderer: lienzo, color: C.cortada, weight: 2.5, opacity: .85, dashArray: '5 4' }).addTo(map);
+    cierreIdx++;
+  }
+  while (cierreIdx > 0 && cerradas[cierreIdx - 1][1] > t) {
+    cierreIdx--;
+    const [i] = cerradas[cierreIdx];
+    if (lineaCerrada[i]) { map.removeLayer(lineaCerrada[i]); delete lineaCerrada[i]; }
+  }
+}
+
+// Calles con gente
+const lineaGente = {};
+function dibujarGente(oc) {
+  for (const i in lineaGente) if (!(i in oc)) { map.removeLayer(lineaGente[i]); delete lineaGente[i]; }
+  for (const [i, p] of Object.entries(oc)) {
+    const estilo = { color: C.calle, weight: Math.min(2 + Math.sqrt(p) / 2.2, 10), opacity: .6 };
+    if (lineaGente[i]) lineaGente[i].setStyle(estilo);
+    else lineaGente[i] = L.polyline(D.tramos[i], { renderer: lienzo, ...estilo }).bindTooltip(() => `${fmt(oc[i] || 0)} personas en esta calle`).addTo(map);
+  }
+}
+
+// Destinos
+D.destinos.forEach(d => {
+  const html = d.tipo === 'sumidero'
+    ? `<div style="width:10px;height:10px;background:${C.navy};transform:rotate(45deg);border:2px solid #fff"></div>`
+    : `<div style="width:14px;height:14px;background:#fff;border-radius:50%;border:3.5px solid ${C.salvo};box-shadow:0 0 0 1.5px #fff"></div>`;
+  L.marker([d.lat, d.lon], { icon: L.divIcon({ className: '', html, iconSize: [14, 14], iconAnchor: [7, 7] }) })
+    .bindTooltip(d.tipo === 'sumidero' ? `Salida del área: ${d.nombre}` : `Punto de encuentro: ${d.nombre}`).addTo(map);
+});
+
+// ---------- Población: un punto cada N residentes, donde viven ----------
+const PUNTOS = D.puntos || [];
+const GRUPOS = D.grupos || [];
+const inicioGrupo = []; { let k = 0; for (const g of GRUPOS) { inicioGrupo.push(k); k += g.n; } }
+let proyectados = [];
+function proyectar() {
+  proyectados = PUNTOS.map(([lat, lon]) => { const p = map.latLngToContainerPoint([lat, lon]); return [p.x, p.y]; });
+}
+let firmaPuntos = '';
+function estadoGrupos(t) {
+  const { k, alfa } = kYAlfa(t);
+  const c0 = D.cuadros[k], c1 = D.cuadros[k + 1] || c0;
+  return GRUPOS.map((g, j) => {
+    const a = c0.sg[j], b = c1.sg[j];
+    return [0, 1, 2].map(x => a[x] + (b[x] - a[x]) * alfa);
+  });
+}
+function dibujarPuntos(forzar) {
+  const el = document.getElementById('mapa');
+  if (!el.clientWidth || !PUNTOS.length || !D.cuadros.length) return;
+  if (proyectados.length !== PUNTOS.length) proyectar();
+  const est = estadoGrupos(tau);
+  // por grupo: [en riesgo | en su casa | evacuando | a salvo], en el orden en que llega la amenaza
+  const cortes = GRUPOS.map((g, j) => {
+    const [salvo, riesgo, calle] = est[j];
+    const f = g.n / Math.max(g.total, 1);
+    const nR = Math.round(riesgo * f), nS = Math.round(salvo * f), nC = Math.round(calle * f);
+    return [nR, Math.max(g.n - nS - nC, nR), g.n - nS];
+  });
+  const firma = cortes.flat().join(',');
+  if (!forzar && firma === firmaPuntos) return;
+  firmaPuntos = firma;
+  ctxPuntos.clearRect(0, 0, el.clientWidth, el.clientHeight);
+  const r = Math.max(1.8, Math.min(3.4, map.getZoom() - 12.2));
+  const porColor = { [C.casa]: [], [C.calle]: [], [C.salvo]: [], [C.riesgo]: [] };
+  GRUPOS.forEach((g, j) => {
+    const [a, b, c] = cortes[j];
+    for (let i = 0; i < g.n; i++) {
+      const color = i < a ? C.riesgo : i < b ? C.casa : i < c ? C.calle : C.salvo;
+      porColor[color].push(proyectados[inicioGrupo[j] + i]);
+    }
+  });
+  for (const color of [C.casa, C.salvo, C.calle, C.riesgo]) {
+    ctxPuntos.fillStyle = color;
+    ctxPuntos.strokeStyle = 'rgba(255,255,255,.9)';
+    ctxPuntos.lineWidth = .8;
+    ctxPuntos.beginPath();
+    for (const [x, y] of porColor[color]) { ctxPuntos.moveTo(x + r, y); ctxPuntos.arc(x, y, r, 0, Math.PI * 2); }
+    ctxPuntos.fill(); ctxPuntos.stroke();
+  }
+}
+
+// ---------- Partículas de flujo (sentido y velocidad relativa; posición ilustrativa) ----------
+const hayFlujo = (D.cuadros || []).some(c => (c.fl || []).length);
+const PERSONAS_POR_PARTICULA = Math.max(1, Math.ceil(Math.max(1, ...(D.cuadros || []).map(c => c.ca)) / 1500));
+const VEL_PX_S = { pie: 12, auto: 40 };
 const cacheTramo = new Map();
 function refrescarCache() {
   cacheTramo.clear();
@@ -219,196 +399,92 @@ function refrescarCache() {
     if (!geom || geom.length < 2) continue;
     const puntos = geom.map(([lat, lon]) => { const p = map.latLngToContainerPoint([lat, lon]); return [p.x, p.y]; });
     const largos = [0];
-    for (let k = 1; k < puntos.length; k++) {
-      largos.push(largos[k - 1] + Math.hypot(puntos[k][0] - puntos[k - 1][0], puntos[k][1] - puntos[k - 1][1]));
-    }
+    for (let k = 1; k < puntos.length; k++) largos.push(largos[k - 1] + Math.hypot(puntos[k][0] - puntos[k - 1][0], puntos[k][1] - puntos[k - 1][1]));
     cacheTramo.set(i, { puntos, largos, total: largos[largos.length - 1] });
   }
 }
-
 function puntoEnPolilinea(cache, f) {
-  const target = f * cache.total;
-  const { puntos, largos } = cache;
+  const target = f * cache.total, { puntos, largos } = cache;
   let lo = 0, hi = largos.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (largos[mid] < target) lo = mid + 1; else hi = mid;
-  }
-  const k = Math.max(lo, 1);
-  const l0 = largos[k - 1], l1 = largos[k];
-  const seg = l1 - l0;
-  const t = seg > 0 ? (target - l0) / seg : 0;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (largos[mid] < target) lo = mid + 1; else hi = mid; }
+  const k = Math.max(lo, 1), seg = largos[k] - largos[k - 1];
+  const t = seg > 0 ? (target - largos[k - 1]) / seg : 0;
   const [x0, y0] = puntos[k - 1], [x1, y1] = puntos[k];
   return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
 }
-
-function entradasDe(c) {
-  const m = new Map();
-  for (const [i, sentido, modo, et, ec] of (c.fl || [])) {
-    m.set(`${i}|${sentido}|${modo}`, [i, sentido, modo, et, ec]);
-  }
-  return m;
-}
-
 // Promedio ponderado triangular sobre los cuadros de [tau − 2, tau + 2] min
-function transitoSuavizado(tau) {
-  const acc = new Map();
-  let sumaPesos = 0;
+function suavizado(tau, extraer) {
+  const acc = new Map(); let suma = 0;
   for (const c of D.cuadros) {
     const w = Math.max(0, 1 - Math.abs(c.t - tau) / 2);
     if (w <= 0) continue;
-    sumaPesos += w;
-    for (const [clave, [i, sentido, modo, et, ec]] of entradasDe(c)) {
-      const cur = acc.get(clave) || [i, sentido, modo, 0, 0];
-      cur[3] += w * et;
-      cur[4] += w * ec;
+    suma += w;
+    extraer(c, (clave, valores, base) => {
+      const cur = acc.get(clave) || [...base, ...valores.map(() => 0)];
+      valores.forEach((v, x) => { cur[base.length + x] += w * v; });
       acc.set(clave, cur);
-    }
+    });
   }
-  if (sumaPesos <= 0) return new Map();
+  return { acc, suma };
+}
+function transitoSuavizado(tau) {
+  const { acc, suma } = suavizado(tau, (c, add) => { for (const [i, s, m, et, ec] of (c.fl || [])) add(`${i}|${s}|${m}`, [et, ec], [i, s, m]); });
   const out = new Map();
-  for (const [clave, [i, sentido, modo, et, ec]] of acc) {
-    out.set(clave, [i, sentido, modo, et / sumaPesos, ec / sumaPesos]);
-  }
+  if (suma > 0) for (const [k, [i, s, m, et, ec]] of acc) out.set(k, [i, s, m, et / suma, ec / suma]);
   return out;
 }
-
-// Fases pseudoaleatorias fijas por tramo y partícula (no j / n)
+function ocSuavizada(tau) {
+  const { acc, suma } = suavizado(tau, (c, add) => { for (const [k, p] of Object.entries(c.oc)) add(k, [p], []); });
+  const out = {};
+  if (suma > 0) for (const [k, [v]] of acc) if (v / suma >= 0.5) out[k] = v / suma;
+  return out;
+}
 function hashFase(i, j) {
   let h = (i * 374761393 + j * 668265263) >>> 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
-
-const estadoTramo = new Map();
-function estadoDe(i) {
-  if (!estadoTramo.has(i)) estadoTramo.set(i, { fase: 0 });
-  return estadoTramo.get(i);
-}
-
-let particleLoopId = null;
-let ultimoMsParticulas = 0;
-function iniciarLoopParticulas() {
-  if (particleLoopId !== null) return;
-  ultimoMsParticulas = performance.now();
-  particleLoopId = requestAnimationFrame(tickParticulas);
-}
-function pararLoopParticulas() {
-  if (particleLoopId !== null) cancelAnimationFrame(particleLoopId);
-  particleLoopId = null;
-}
-function tickParticulas(ms) {
-  particleLoopId = requestAnimationFrame(tickParticulas);
-  const dt = Math.min((ms - ultimoMsParticulas) / 1000, 0.1);
-  ultimoMsParticulas = ms;
-  dibujarParticulas(dt);
-}
-
-function dibujarParticulas(dt) {
+const faseTramo = new Map();
+let loopFlujo = null, ultimoFlujo = 0;
+function iniciarFlujo() { if (loopFlujo === null) { ultimoFlujo = performance.now(); loopFlujo = requestAnimationFrame(tickFlujo); } }
+function pararFlujo() { if (loopFlujo !== null) cancelAnimationFrame(loopFlujo); loopFlujo = null; }
+function tickFlujo(ms) {
+  loopFlujo = requestAnimationFrame(tickFlujo);
+  const dt = Math.min((ms - ultimoFlujo) / 1000, 0.1); ultimoFlujo = ms;
   const el = document.getElementById('mapa');
-  if (!el.clientWidth || !el.clientHeight) { pararLoopParticulas(); return; }
-  // atenuar el canvas (rastro que se desvanece) en vez de borrarlo
+  if (!el.clientWidth) return pararFlujo();
   ctxFlujo.globalCompositeOperation = 'destination-out';
-  ctxFlujo.fillStyle = 'rgba(0,0,0,0.18)';
+  ctxFlujo.fillStyle = 'rgba(0,0,0,0.22)';
   ctxFlujo.fillRect(0, 0, el.clientWidth, el.clientHeight);
   ctxFlujo.globalCompositeOperation = 'source-over';
-  if (REDUCED || !hayFlujo) { pararLoopParticulas(); return; }
   const transito = transitoSuavizado(tau);
   let hay = false;
-  for (const [, v] of transito) { if (v[3] > 0) { hay = true; break; } }
-  if (!hay) { pararLoopParticulas(); limpiarCanvas(); return; }
+  ctxFlujo.fillStyle = C.flujo;
   for (const [, [i, sentido, modo, et, ec]] of transito) {
     if (et <= 0) continue;
+    hay = true;
     const cache = cacheTramo.get(i);
     if (!cache || cache.total <= 0) continue;
-    const largoPx = cache.total;
-    const n = Math.min(40, et / PERSONAS_POR_PARTICULA, largoPx / 6);
-    const count = Math.max(1, Math.ceil(n));
-    const velocidad = (VEL_PX_S[modo] || 12) * (ec > et ? 0.35 : 1);
-    const estado = estadoDe(i);
-    estado.fase = (estado.fase + (velocidad * dt) / largoPx) % 1;
-    for (let j = 0; j < count; j++) {
-      const f = (hashFase(i, j) + estado.fase) % 1;
-      const pos = sentido === -1 ? 1 - f : f;
-      const [x, y] = puntoEnPolilinea(cache, pos);
+    const n = Math.min(40, et / PERSONAS_POR_PARTICULA, cache.total / 6);
+    const vel = (VEL_PX_S[modo] || 12) * (ec > et ? 0.35 : 1);
+    const fase = ((faseTramo.get(i) || 0) + vel * dt / cache.total) % 1;
+    faseTramo.set(i, fase);
+    for (let j = 0; j < Math.max(1, Math.ceil(n)); j++) {
+      const f = (hashFase(i, j) + fase) % 1;
+      const [x, y] = puntoEnPolilinea(cache, sentido === -1 ? 1 - f : f);
       ctxFlujo.globalAlpha = Math.min(1, n - j);
-      ctxFlujo.beginPath();
-      ctxFlujo.arc(x, y, 2, 0, Math.PI * 2);
-      ctxFlujo.fillStyle = modo === 'auto' ? '#7c3aed' : '#1d4ed8';
-      ctxFlujo.fill();
+      ctxFlujo.beginPath(); ctxFlujo.arc(x, y, 1.8, 0, Math.PI * 2); ctxFlujo.fill();
     }
   }
   ctxFlujo.globalAlpha = 1;
+  if (!hay) { pararFlujo(); limpiarFlujo(); }
 }
 
-map.on('zoomend', () => { refrescarCache(); limpiarCanvas(); });
-map.on('moveend', () => { refrescarCache(); limpiarCanvas(); });
-
-// Sectores
-D.sectores.forEach(s => {
-  L.geoJSON(s.geom, { style: { color: s.color, weight: 1.5, fillOpacity: .05, dashArray: '4 4' } })
-    .bindTooltip(`${s.nombre} · ${fmt(s.pob)} personas`).addTo(map);
-});
-
-// Amenaza: un polígono por frente, visible cuando su hora ya pasó
-const estiloFrente = D.fuego
-  ? { color: '#b91c1c', weight: 1, dashArray: '3 4', opacity: .6, fill: false }
-  : { color: '#b91c1c', weight: 1.5, fillColor: '#ef4444', fillOpacity: .2 };
-const capasFrente = D.frentes.map(f => L.geoJSON(f.geom, { style: estiloFrente })
-  .bindTooltip(D.fuego ? `Frente registrado de las ${f.hora}` : `Frente de las ${f.hora}`));
-
-const capaRutas = L.layerGroup().addTo(map);
-
-// Calles cerradas: se dibujan al cerrarse (puntero sobre la lista ordenada por hora)
-const cerradas = Object.entries(D.cierre).map(([i, t]) => [Number(i), t]).sort((a, b) => a[1] - b[1]);
-const lineaCerrada = {};
-let cierreIdx = 0;
-function dibujarCierres(t) {
-  while (cierreIdx < cerradas.length && cerradas[cierreIdx][1] <= t) {
-    const [i] = cerradas[cierreIdx];
-    if (!lineaCerrada[i]) lineaCerrada[i] = L.polyline(D.tramos[i], { renderer: lienzo, color: '#1f2937', weight: 2.5, opacity: .7 }).addTo(map);
-    cierreIdx++;
-  }
-  while (cierreIdx > 0 && cerradas[cierreIdx - 1][1] > t) {
-    cierreIdx--;
-    const [i] = cerradas[cierreIdx];
-    if (lineaCerrada[i]) { map.removeLayer(lineaCerrada[i]); delete lineaCerrada[i]; }
-  }
-}
-
-// Personas en la calle
-const lineaGente = {};
-function colorGente(p) { return p > 200 ? '#7f1d1d' : p > 60 ? '#b45309' : p > 15 ? '#d97706' : '#fbbf24'; }
-function dibujarGente(oc) {
-  for (const i in lineaGente) if (!(i in oc)) { map.removeLayer(lineaGente[i]); delete lineaGente[i]; }
-  for (const [i, p] of Object.entries(oc)) {
-    const estilo = { color: colorGente(p), weight: Math.min(1.5 + Math.sqrt(p) / 2.5, 9), opacity: .55 };
-    if (lineaGente[i]) lineaGente[i].setStyle(estilo);
-    else lineaGente[i] = L.polyline(D.tramos[i], { renderer: lienzo, ...estilo }).bindTooltip(() => `${fmt(Math.round(oc[i] || 0))} personas`).addTo(map);
-  }
-}
-
-// Destinos
-D.destinos.forEach(d => {
-  const html = d.tipo === 'sumidero'
-    ? '<div style="width:11px;height:11px;background:#475569;transform:rotate(45deg);border:2px solid #fff"></div>'
-    : '<div style="width:13px;height:13px;background:#15803d;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px #15803d"></div>';
-  L.marker([d.lat, d.lon], { icon: L.divIcon({ className: '', html, iconSize: [14, 14], iconAnchor: [7, 7] }) })
-    .bindTooltip(d.nombre + (d.cap ? ` · capacidad ${fmt(d.cap)}` : '')).addTo(map);
-});
-
-// Plan de convergencia vigente en t
-function planEn(t) {
-  let p = null;
-  for (const x of D.plan) { if (x.t <= t) p = x; else break; }
-  return p;
-}
-function nombreRuta(rid) {
-  const destino = D.destinos.find(d => rid.includes('-' + d.id + '-'));
-  return destino ? destino.nombre : rid.split('@')[0];
-}
+// ---------- Rutas del plan ----------
+function planEn(t) { let p = null; for (const x of D.plan) { if (x.t <= t) p = x; else break; } return p; }
+function nombreRuta(rid) { const d = D.destinos.find(d => rid.includes('-' + d.id + '-')); return d ? d.nombre : rid.split('@')[0]; }
 const MODO = { pie: 'A pie', auto: 'Auto' };
-let planVigente = null;
+let planVigente;
 function dibujarPlan(t) {
   const p = planEn(t);
   if (p === planVigente) return;
@@ -420,166 +496,206 @@ function dibujarPlan(t) {
   for (const s of D.sectores) {
     const lineas = [];
     for (const modo of ['pie', 'auto']) {
-      const clave = `${s.id}|${modo}`;
-      const asig = p.asig[clave];
-      const sinMargen = p.dh.includes(clave);
+      const clave = `${s.id}|${modo}`, asig = p.asig[clave], sinMargen = p.dh.includes(clave);
       if (asig) {
         for (const [rid, f] of Object.entries(asig)) {
-          const pct = f < 1 ? ` · ${Math.round(f * 100)} %` : '';
-          lineas.push(`<span class="modo">${MODO[modo]}</span>${nombreRuta(rid)}${pct}${sinMargen ? ' <span class="alerta">· sin margen seguro</span>' : ''}`);
-          (D.rutas[rid] || []).forEach(i => L.polyline(D.tramos[i], { renderer: lienzo, color: s.color, weight: 7, opacity: .25 }).addTo(capaRutas));
+          lineas.push(`<span class="modo">${MODO[modo]}</span>${nombreRuta(rid)}${f < 1 ? ` · ${Math.round(f * 100)} %` : ''}${sinMargen ? ' <span class="alerta">· sin margen</span>' : ''}`);
+          (D.rutas[rid] || []).forEach(i => L.polyline(D.tramos[i], { renderer: lienzo, color: C.navy, weight: 6, opacity: .18, interactive: false }).addTo(capaRutas));
         }
-      } else if (sinMargen) {
-        lineas.push(`<span class="modo">${MODO[modo]}</span><span class="alerta">sin ruta: decisión humana</span>`);
-      }
+      } else if (sinMargen) lineas.push(`<span class="modo">${MODO[modo]}</span><span class="alerta">sin ruta: decisión humana</span>`);
     }
-    html += `<div class="sector" style="border-left-color:${s.color}"><b>${s.nombre}</b>${lineas.join('<br>') || '<span class="sub">Sin datos</span>'}</div>`;
+    html += `<div class="sector"><b>${s.nombre}</b>${lineas.join('<br>') || '<span class="sub">Sin datos</span>'}</div>`;
   }
   cont.innerHTML = html;
 }
 
-// Cuadro
+// ---------- Tiempo ----------
 const ts = D.cuadros.map(c => c.t);
 const tMin = ts[0], tMax = ts[ts.length - 1];
-const slider = document.getElementById('slider');
-slider.min = tMin;
-slider.max = tMax;
-slider.step = 0.05;
-let frentesVisibles = 0;
-
 function kYAlfa(t) {
   let lo = 0, hi = ts.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (ts[mid] <= t) lo = mid; else hi = mid - 1;
-  }
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (ts[mid] <= t) lo = mid; else hi = mid - 1; }
   let k = lo;
-  if (k >= ts.length - 1) {
-    if (k === 0) return { k: 0, alfa: 0 };
-    k = ts.length - 2;
-    const dt = ts[k + 1] - ts[k];
-    return { k, alfa: dt > 0 ? Math.min(1, Math.max(0, (t - ts[k]) / dt)) : 1 };
-  }
+  if (k >= ts.length - 1) { if (k === 0) return { k: 0, alfa: 0 }; k = ts.length - 2; }
   const dt = ts[k + 1] - ts[k];
-  return { k, alfa: dt > 0 ? (t - ts[k]) / dt : 0 };
+  return { k, alfa: dt > 0 ? Math.min(1, Math.max(0, (t - ts[k]) / dt)) : 0 };
+}
+function totalesEn(t) {
+  const { k, alfa } = kYAlfa(t);
+  const c0 = D.cuadros[k], c1 = D.cuadros[k + 1] || c0, l = (a, b) => a + (b - a) * alfa;
+  const salvo = l(c0.ev, c1.ev), calle = l(c0.ca, c1.ca), riesgo = l(c0.ri, c1.ri);
+  return { salvo, calle, riesgo, casa: Math.max(D.total - salvo - calle - riesgo, 0) };
 }
 
-// Ocupación suavizada en el tiempo: promedio ponderado triangular sobre los cuadros de [tau − 2, tau + 2] min
-function ocSuavizada(tau) {
-  const acc = {};
-  let sumaPesos = 0;
-  for (const c of D.cuadros) {
-    const w = Math.max(0, 1 - Math.abs(c.t - tau) / 2);
-    if (w <= 0) continue;
-    sumaPesos += w;
-    for (const [key, p] of Object.entries(c.oc)) {
-      acc[key] = (acc[key] || 0) + w * p;
+// ---------- Línea de tiempo (gráfico apilado + momentos clave) ----------
+const svg = document.getElementById('grafico');
+const NS = 'http://www.w3.org/2000/svg';
+let geo = null;
+function el(tag, attrs, padre) { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); (padre || svg).appendChild(e); return e; }
+let cursor = null;
+function dibujarGrafico() {
+  const W = svg.clientWidth, H = svg.clientHeight;
+  if (!W || !H) return;
+  svg.innerHTML = '';
+  const m = { l: 4, r: 4, t: 14, b: 16 };
+  const x = t => m.l + (t - tMin) / (tMax - tMin || 1) * (W - m.l - m.r);
+  const y = v => m.t + (1 - v / D.total) * (H - m.t - m.b);
+  geo = { x, W, m };
+  // capas apiladas: riesgo, a salvo, evacuando, en casa
+  const capas = [['ri', C.riesgo], ['ev', C.salvo], ['ca', C.calle]];
+  const base = D.cuadros.map(() => 0);
+  for (const [k, color] of capas) {
+    const sup = D.cuadros.map((c, i) => base[i] + c[k]);
+    const d = 'M' + D.cuadros.map((c, i) => `${x(c.t)},${y(sup[i])}`).join('L') + 'L' + D.cuadros.slice().reverse().map((c, i, arr) => `${x(c.t)},${y(base[arr.length - 1 - i])}`).join('L') + 'Z';
+    el('path', { d, fill: color, opacity: .85 });
+    sup.forEach((v, i) => { base[i] = v; });
+  }
+  const dCasa = 'M' + D.cuadros.map((c, i) => `${x(c.t)},${y(D.total)}`).join('L') + 'L' + D.cuadros.slice().reverse().map((c, i, arr) => `${x(c.t)},${y(base[arr.length - 1 - i])}`).join('L') + 'Z';
+  el('path', { d: dCasa, fill: C.casa, opacity: .35 });
+  // eje de horas
+  const paso = (tMax - tMin) > 150 ? 30 : (tMax - tMin) > 70 ? 20 : 10;
+  const t0 = Math.ceil((tMin + ah * 60 + am) / paso) * paso - (ah * 60 + am);
+  for (let t = t0; t <= tMax; t += paso) {
+    el('line', { x1: x(t), x2: x(t), y1: H - m.b, y2: H - m.b + 3, stroke: '#cbd5e1' });
+    const tx = el('text', { x: x(t), y: H - 3, 'text-anchor': 'middle' }); tx.textContent = hora(t);
+  }
+  // momentos clave
+  EVENTOS.forEach((e, i) => {
+    const color = e.tipo === 'alerta' ? C.navy : e.tipo === 'final' ? C.riesgo : e.tipo === 'pico' ? C.calle : C.frente;
+    el('line', { x1: x(e.t), x2: x(e.t), y1: m.t - 2, y2: H - m.b, stroke: color, 'stroke-width': e.tipo === 'alerta' ? 2 : 1, 'stroke-dasharray': e.tipo === 'alerta' ? '' : '3 2' });
+    const c = el('circle', { cx: x(e.t), cy: m.t - 6, r: 5, fill: color, stroke: '#fff', 'stroke-width': 1.5, style: 'cursor:pointer' });
+    const tt = el('title', {}, c); tt.textContent = `${hora(e.t)} · ${e.titulo}`;
+    c.addEventListener('click', ev => { ev.stopPropagation(); irAEvento(i); });
+    if (e.tipo === 'alerta') { const tx = el('text', { x: x(e.t) + 8, y: m.t - 2, fill: C.navy, style: 'font-weight:600;fill:' + C.navy }); tx.textContent = 'Alerta'; }
+  });
+  cursor = el('line', { x1: 0, x2: 0, y1: m.t - 2, y2: H - m.b, stroke: C.cortada, 'stroke-width': 2 });
+  moverCursor();
+}
+function moverCursor() { if (cursor && geo) { const cx = geo.x(tau); cursor.setAttribute('x1', cx); cursor.setAttribute('x2', cx); } }
+function tDesdeX(px) { const { W, m } = geo; return tMin + Math.min(Math.max((px - m.l) / (W - m.l - m.r), 0), 1) * (tMax - tMin); }
+let arrastrando = false;
+svg.addEventListener('pointerdown', e => { arrastrando = true; svg.setPointerCapture(e.pointerId); detener(); irA(tDesdeX(e.offsetX)); });
+svg.addEventListener('pointermove', e => { if (arrastrando) irA(tDesdeX(e.offsetX)); });
+svg.addEventListener('pointerup', () => { arrastrando = false; });
+
+// ---------- Momentos clave y relato ----------
+const contMomentos = document.getElementById('momentos');
+contMomentos.innerHTML = EVENTOS.map((e, i) => `<div class="momento" data-i="${i}"><span>${hora(e.t)}</span><div>${e.titulo}</div></div>`).join('');
+contMomentos.querySelectorAll('.momento').forEach(d => d.addEventListener('click', () => { detener(); irAEvento(+d.dataset.i); }));
+const tarjeta = document.getElementById('relato');
+let eventoMostrado = -1;
+function mostrarEvento(i) {
+  if (i === eventoMostrado) return;
+  eventoMostrado = i;
+  contMomentos.querySelectorAll('.momento').forEach(d => d.classList.toggle('activo', +d.dataset.i === i));
+  if (i < 0) { tarjeta.classList.remove('visible'); resaltarSectores(null); return; }
+  const e = EVENTOS[i];
+  document.getElementById('r-hora').textContent = hora(e.t) + (e.t === 0 ? '' : e.t < 0 ? ` · ${Math.round(-e.t)} min antes de la alerta` : ` · ${Math.round(e.t)} min después de la alerta`);
+  document.getElementById('r-tit').textContent = e.titulo;
+  document.getElementById('r-txt').textContent = e.texto;
+  tarjeta.className = 'visible ev-' + e.tipo;
+  resaltarSectores(e.sectores || null);
+  // la cámara acompaña: amplia mientras la amenaza se acerca, cerca desde la alerta
+  if (modoRelato && rafId !== null && D.vista) {
+    const amplia = e.t < 0 && D.frentes.length > 0 && e.tipo !== 'alerta';
+    if (amplia !== camaraAmplia) {
+      camaraAmplia = amplia;
+      map.flyToBounds(amplia ? D.vista : (D.cerca || D.bbox), { padding: [20, 20], duration: 1.2 });
     }
   }
-  if (sumaPesos <= 0) return {};
-  const out = {};
-  for (const [key, v] of Object.entries(acc)) {
-    const p = v / sumaPesos;
-    if (p >= 0.5) out[key] = p;
-  }
-  return out;
 }
+let camaraAmplia = false;
+// la tarjeta queda visible unos minutos simulados después de cada momento
+function eventoVigente(t) {
+  let idx = -1;
+  EVENTOS.forEach((e, i) => { if (e.t <= t + 1e-6 && t - e.t < 6) idx = i; });
+  return idx;
+}
+function irAEvento(i) { irA(EVENTOS[i].t); mostrarEvento(i); }
 
-function mostrar(t) {
+// ---------- Dibujo de un instante ----------
+function irA(t) {
   tau = Math.min(Math.max(t, tMin), tMax);
-  const { k, alfa } = kYAlfa(tau);
-  const c0 = D.cuadros[k], c1 = D.cuadros[k + 1] || c0;
-  const lerp = (a, b) => a + (b - a) * alfa;
-  const ev = lerp(c0.ev, c1.ev), ca = lerp(c0.ca, c1.ca), ri = lerp(c0.ri, c1.ri);
+  const s = totalesEn(tau);
   document.getElementById('reloj').textContent = hora(tau);
   const mins = Math.round(tau);
-  document.getElementById('rel').textContent = mins < 0 ? `${-mins} min antes de la alerta (${D.alerta})` : `${mins} min después de la alerta (${D.alerta})`;
-  const casa = Math.max(D.total - ev - ca - ri, 0);
-  for (const [id, v] of [['ev', ev], ['ca', ca], ['ri', ri]]) {
-    document.getElementById('n-' + id).textContent = fmt(Math.round(v));
-    document.getElementById('b-' + id).style.width = (100 * v / D.total) + '%';
-  }
-  document.getElementById('n-casa').textContent = fmt(Math.round(casa));
-
-  const n = D.frentes.filter(f => f.t <= tau).length;
-  if (n !== frentesVisibles) {
-    capasFrente.forEach((capa, i) => i < n ? capa.addTo(map) : map.removeLayer(capa));
-    frentesVisibles = n;
-  }
-  const evHtml = [];
-  const ultimo = D.frentes.filter(f => f.t <= tau).pop();
-  if (ultimo) evHtml.push(`<div><span>Último frente</span><b>${ultimo.hora}</b></div>`);
-  const nc = cerradas.filter(([, tc]) => tc <= tau).length;
-  if (nc) evHtml.push(`<div><span>Tramos de calle cerrados</span><b>${fmt(nc)}</b></div>`);
-  document.getElementById('eventos').innerHTML = evHtml.length ? `<div class="evento">${evHtml.join('')}</div>` : '';
-
+  document.getElementById('rel').textContent = mins === 0 ? `Momento de la alerta (${D.alerta})` : mins < 0 ? `${-mins} min antes de la alerta (${D.alerta})` : `${mins} min después de la alerta (${D.alerta})`;
+  for (const k of ['casa', 'calle', 'salvo', 'riesgo']) document.getElementById('n-' + k).textContent = fmt(s[k]);
+  for (const k of ['salvo', 'calle', 'riesgo']) document.getElementById('b-' + k).style.width = (100 * s[k] / D.total) + '%';
+  contMomentos.querySelectorAll('.momento').forEach(d => d.classList.toggle('pasado', EVENTOS[+d.dataset.i].t <= tau));
+  dibujarAmenaza(tau);
+  actualizarFuego(tau);
   dibujarCierres(tau);
   dibujarGente(ocSuavizada(tau));
   dibujarPlan(tau);
-  if (fuegoData && (ultimoTauFuego === null || Math.abs(tau - ultimoTauFuego) >= 0.1)) {
-    ultimoTauFuego = tau;
-    dibujarFuego(tau);
-    fuegoOverlay.setUrl(fuegoCanvas.toDataURL());
-  }
-  if (hayFlujo && !REDUCED && hayFlujoEnCuadro()) iniciarLoopParticulas();
-  else { pararLoopParticulas(); limpiarCanvas(); }
+  dibujarPuntos(false);
+  moverCursor();
+  if (!enPausaRelato) mostrarEvento(eventoVigente(tau));
+  if (hayFlujo && !REDUCED && totalesEn(tau).calle >= 1) iniciarFlujo(); else { pararFlujo(); limpiarFlujo(); }
 }
 
-function hayFlujoEnCuadro() {
-  for (const [, v] of transitoSuavizado(tau)) {
-    if (v[3] > 0) return true;
-  }
-  return false;
+// ---------- Reproducción ----------
+const btnPlay = document.getElementById('play'), btnRelato = document.getElementById('relatar');
+let rafId = null, ultimoMs = null, modoRelato = false, enPausaRelato = false, pausaHasta = 0, proximo = 0;
+function actualizarBotones() {
+  const corriendo = rafId !== null;
+  btnPlay.innerHTML = (corriendo && !modoRelato ? ICONO.pausa + 'Pausar' : ICONO.play + 'Libre');
+  btnRelato.innerHTML = corriendo && modoRelato ? ICONO.pausa + 'Pausar relato' : ICONO.play + 'Ver el relato';
 }
-
-slider.addEventListener('input', () => { parar(); tau = +slider.value; mostrar(tau); });
-let rafId = null;
-let ultimoMs = null;
-const boton = document.getElementById('play');
-boton.innerHTML = ICONO_PLAY;
-function parar() {
+function detener() {
   if (rafId !== null) cancelAnimationFrame(rafId);
-  rafId = null; ultimoMs = null;
-  boton.innerHTML = ICONO_PLAY;
+  rafId = null; ultimoMs = null; enPausaRelato = false;
+  actualizarBotones();
 }
 function tick(ms) {
   rafId = requestAnimationFrame(tick);
   if (ultimoMs === null) { ultimoMs = ms; return; }
-  const dt = ms - ultimoMs;
-  ultimoMs = ms;
-  tau += dt / +document.getElementById('vel').value;
-  if (tau >= tMax) {
-    tau = tMax;
-    slider.value = tau;
-    mostrar(tau);
-    parar();
+  const dt = ms - ultimoMs; ultimoMs = ms;
+  if (enPausaRelato) {
+    if (ms < pausaHasta) return;
+    enPausaRelato = false;
+  }
+  let ritmo = 1;
+  if (modoRelato) {
+    const sig = proximo < EVENTOS.length ? EVENTOS[proximo].t : tMax;
+    if (totalesEn(tau).calle < 1 && sig - tau > 3) ritmo = 5;
+  }
+  let t = tau + ritmo * dt / +document.getElementById('vel').value;
+  if (modoRelato && proximo < EVENTOS.length && t >= EVENTOS[proximo].t) {
+    t = EVENTOS[proximo].t;
+    irA(t);
+    mostrarEvento(proximo);
+    enPausaRelato = true;
+    pausaHasta = ms + (EVENTOS[proximo].tipo === 'final' ? 1e9 : 4200);
+    proximo++;
+    if (proximo >= EVENTOS.length) { detener(); }
     return;
   }
-  slider.value = tau;
-  mostrar(tau);
+  if (t >= tMax) { irA(tMax); detener(); return; }
+  irA(t);
 }
-boton.addEventListener('click', () => {
-  if (REDUCED) {
-    parar();
-    if (tau >= tMax) tau = tMin; else tau = Math.min(tau + 1, tMax);
-    slider.value = tau;
-    mostrar(tau);
-    return;
-  }
-  if (rafId !== null) return parar();
-  if (tau >= tMax) tau = tMin;
-  boton.innerHTML = ICONO_PAUSA;
-  ultimoMs = null;
+function arrancar(relato) {
+  if (rafId !== null && modoRelato === relato) return detener();
+  detener();
+  modoRelato = relato;
+  if (relato) {
+    if (tau >= tMax - 1e-6 || proximo >= EVENTOS.length || eventoMostrado === EVENTOS.length - 1) { proximo = 0; eventoMostrado = -2; irA(Math.max(tMin, (EVENTOS[0] ? EVENTOS[0].t : tMin) - 3)); }
+    else proximo = EVENTOS.findIndex(e => e.t > tau + 1e-6); if (proximo < 0) proximo = EVENTOS.length;
+  } else if (tau >= tMax) irA(tMin);
   rafId = requestAnimationFrame(tick);
-});
-document.getElementById('vel').addEventListener('change', () => { if (rafId !== null) { parar(); boton.click(); } });
+  actualizarBotones();
+}
+btnPlay.addEventListener('click', () => arrancar(false));
+btnRelato.addEventListener('click', () => arrancar(true));
+document.getElementById('vel').addEventListener('change', () => { ultimoMs = null; });
 
-// Parte en la alerta (t = 0)
-const k0 = Math.max(D.cuadros.findIndex(c => c.t >= 0), 0);
-tau = D.cuadros[k0].t;
-slider.value = tau;
-if (document.getElementById('mapa').clientWidth) { ajustarCanvas(); refrescarCache(); }
-mostrar(tau);
+// Estado inicial: el primer minuto, con la invitación a ver el relato
+actualizarBotones();
+irA(tMin);
+document.getElementById('r-hora').textContent = hora(tMin);
+document.getElementById('r-tit').textContent = 'Así se desarrolla la evacuación';
+document.getElementById('r-txt').textContent = `Cada punto son ${D.personas_por_punto || 10} residentes en el lugar donde viven. Presiona «Ver el relato» para recorrer los momentos clave.`;
+tarjeta.className = 'visible ev-alerta';
 </script>
 </body>
 </html>

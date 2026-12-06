@@ -50,6 +50,13 @@ class _SimuladorRegistrado(Simulador):
             flujo[clave] = (et + transito, ec + cola)
             if clave not in self.tiempos_tramo:
                 self.tiempos_tramo[clave] = self._t(e, modo)
+        por_sector = {}
+        for g in self._grupos:
+            s = por_sector.setdefault(g.sector, [0.0, 0.0, 0.0])
+            s[0] += g.at_destino
+            s[1] += g.at_risk
+        for pkg in self._paquetes:
+            por_sector.setdefault(self._grupos[pkg.grupo].sector, [0.0, 0.0, 0.0])[2] += pkg.personas
         evacuados = sum(g.at_destino for g in self._grupos)
         en_riesgo = sum(g.at_risk for g in self._grupos)
         en_camino = sum(ocupacion.values())
@@ -68,6 +75,8 @@ class _SimuladorRegistrado(Simulador):
             'pct_en_riesgo': 100.0 * en_riesgo / self._total,
             'ocupacion': {e: round(p, 1) for e, p in ocupacion.items() if p >= 0.5},
             'flujo': flujo_lista,
+            # {sector: [a salvo, en riesgo, en la calle]}
+            'sectores': {s: [round(v, 1) for v in vals] for s, vals in por_sector.items()},
         })
 
 
