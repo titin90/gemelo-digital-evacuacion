@@ -110,13 +110,6 @@
   /* demo en vivo: fuera del lienzo escalado, ocupa toda la ventana */
   #demo { position: fixed; inset: 0; background: #fff; visibility: hidden; display: flex; flex-direction: column; z-index: 5; }
   #demo.activa { visibility: visible; }
-  #demo .barra { display: grid; grid-template-columns: auto 1fr 1fr; gap: 28px; align-items: center;
-    padding: 10px 22px; border-bottom: 1px solid var(--line); font-size: 15px; }
-  #demo .barra .tit { font-weight: 700; color: var(--navy); letter-spacing: .1em; font-size: 13px; text-transform: uppercase; }
-  #demo .lado b { display: block; font-size: 17px; }
-  #demo .lado span { color: var(--mut); }
-  #demo .lado.izq b { color: var(--red); }
-  #demo .lado.der b { color: var(--green); }
   #demo iframe { flex: 1; width: 100%; border: 0; }
 
   /* navegación y notas */
@@ -138,7 +131,7 @@
     <div class="sin-foto">Guarda la foto como pitch/foto.jpg</div>
     <div class="velo"></div>
     <div class="lugar">Viña del Mar, 2024</div>
-    <div class="credito">Foto: Felipe Figueroa / The Clinic</div>
+    <div class="credito">Foto: La Tercera</div>
   </section>
 
   <!-- 2 · Dos respuestas -->
@@ -238,7 +231,7 @@
     <h1>Fuentes</h1>
     <div class="fuentes">
       <p><b>Testimonios, congestión y alerta sin rutas:</b> CIGIDEN, Informe de daños, incendios del 2 y 3 de febrero de 2024, Viña del Mar (15 feb 2024).</p>
-      <p><b>Foto:</b> Felipe Figueroa, The Clinic (10 feb 2024).</p>
+      <p><b>Foto:</b> La Tercera.</p>
       <p><b>Alerta SAE de las 18:37:</b> Emol, cronología del 2 de febrero; CIPER (25 jul 2026).</p>
       <p><b>Aviso previo de la torre de vigilancia:</b> Red Noticias, 66 minutos antes del SAE.</p>
       <p><b>Rol de SENAPRED:</b> Ley 21.364, arts. 20 g), 38 y 48.</p>
@@ -292,11 +285,6 @@
 
 <!-- la app se carga una sola vez al abrir la presentación y conserva su estado entre láminas -->
 <div id="demo">
-  <div class="barra">
-    <span class="tit">Demo en vivo · El mismo incendio, dos veces</span>
-    <div class="lado izq"><b>Izquierda · alerta a las 18:37</b><span>La hora real. Cada uno sale por su cuenta.</span></div>
-    <div class="lado der"><b>Derecha · alerta a las 17:40</b><span>Cada sector sale por la ruta que le asigna Ruteo.</span></div>
-  </div>
   <iframe src="https://ruteocl.streamlit.app/?embed=true" title="Ruteo en vivo" allow="fullscreen"></iframe>
 </div>
 

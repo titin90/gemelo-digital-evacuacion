@@ -82,7 +82,7 @@ Somos Ruteo: / prevé y prioriza seguridad.
 
 ## Notas
 
-- **Imagen:** foto de Felipe Figueroa publicada por The Clinic (10 feb 2024), tres filas de autos que no alcanzaron a salir durante la evacuación de Achupallas. Confirmar el pie de foto, dar crédito en la lámina y revisar que no aparezcan personas.
+- **Imagen:** crédito «Foto: La Tercera», como en la presentación de Google. En el anexo de fuentes también va La Tercera.
 - **Testimonio:** «el fuego venía por la quebrada» y la falta de indicaciones vienen de vecinos de Villa Independencia (Achupallas), informe de daños de CIGIDEN (15 feb 2024).
 - **Movilidad (respaldo para preguntas):** red de autos y peatonal de OpenStreetMap con escaleras; velocidad a pie según pendiente (Tobler); capacidad por calle con colas, pasos de 1 minuto; tiempo de reacción en curva en S (5 % sale a los 15 min, 95 % a los 50), con control contra Elejalde et al.; población del Censo por manzana; % que sale antes, que no sale y que sigue la ruta, todo editable.
 - **Lado a lado:** izquierda «Por su cuenta» a las 18:37 y derecha «Rutas del sistema» a las 17:40. Es la configuración por defecto de la app desde el commit `a35d99a`.
