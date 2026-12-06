@@ -1,6 +1,6 @@
 # Flujo B · Gemelo: zona, red, sectores, destinos, población y pendiente
 
-**Rama:** `flujo-b-gemelo` · **Responsable:** por definir · **Plan:** [docs/plan-trabajo.md](../docs/plan-trabajo.md)
+**Rama:** `flujo-b-gemelo` · **Responsable:** RuackD · **Plan:** [docs/plan-trabajo.md](../docs/plan-trabajo.md)
 
 Reemplaza los valores de relleno del gemelo por datos reales. Hoy el grafo usa el bbox de Nominatim, los sectores son 4 cuadrantes con 300 personas fijas, los destinos son 3 puntos inventados de capacidad 1000 y no hay pendiente. Corresponde a los puntos 3, 4 y 7 de `docs/conclusiones-datos.md`.
 

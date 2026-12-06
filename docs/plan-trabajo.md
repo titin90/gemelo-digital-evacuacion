@@ -15,7 +15,7 @@ Estado al 2026-12-06. El trabajo restante se reparte en **tres flujos** independ
 | Flujo | Rama | Responsable | Qué resuelve | Archivo |
 | --- | --- | --- | --- | --- |
 | **A · Incendio y app** | `flujo-a-incendio` | Por definir | **Convergencia de rutas (primero)**; cierres en la app y reloj de decisión real; isócronas → cierres; salida espontánea; aviso de campamentos; comportamiento por sector | [tareas/flujo-A.md](../tareas/flujo-A.md) |
-| **B · Gemelo** | `flujo-b-gemelo` | Por definir | Zona y área del grafo; sectores automáticos; destinos y sumideros; población; pendiente | [tareas/flujo-B.md](../tareas/flujo-B.md) |
+| **B · Gemelo** | `flujo-b-gemelo` | RuackD | Zona y área del grafo; sectores automáticos; destinos y sumideros; población; pendiente | [tareas/flujo-B.md](../tareas/flujo-B.md) |
 | **C · Insumos, aluvión y documentación** | `flujo-c-insumos` | Por definir | Perímetro e isócronas 2024; aluvión de Las Condes; campamentos; documentación | [tareas/flujo-C.md](../tareas/flujo-C.md) |
 
 ```mermaid
