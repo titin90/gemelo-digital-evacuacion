@@ -3,14 +3,15 @@
 import sys
 import osmium
 
-BBOX = (-71.52, -33.06, -71.46, -32.98)  # bbox con margen alrededor del cerro
+BBOX = (-71.5027405, -33.0400006, -71.4827405, -33.0200006)  # bbox Nominatim El Olivar
+MARGIN = 0.01  # ~1 km de margen para no cortar vías en el borde
 SRC = "data/chile-latest.osm.pbf"
 OUT = "data/cerro.osm"
 
 class Filter(osmium.SimpleHandler):
-    def __init__(self, out_file, bbox):
+    def __init__(self, out_file, bbox, margin):
         super().__init__()
-        self.bbox = bbox
+        self.bbox = (bbox[0] - margin, bbox[1] - margin, bbox[2] + margin, bbox[3] + margin)
         self.writer = osmium.SimpleWriter(out_file)
         self.nodes = set()
 
@@ -26,7 +27,7 @@ class Filter(osmium.SimpleHandler):
         if refs and all(r in self.nodes for r in refs):
             self.writer.add_way(w)
 
-h = Filter(OUT, BBOX)
+h = Filter(OUT, BBOX, MARGIN)
 h.apply_file(SRC)
 h.writer.close()
 print(f"OK: {len(h.nodes)} nodos en bbox, escrito {OUT}")
