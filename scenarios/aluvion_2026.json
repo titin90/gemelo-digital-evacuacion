@@ -15,7 +15,7 @@
     "sentidos_transito": true
   },
   "poblacion": {
-    "fuente": "huellas",
+    "fuente": "censo_2017",
     "personas_por_vivienda": 3.1,
     "pct_presentes": 1.00,
     "ajuste_manual_por_sector": {},

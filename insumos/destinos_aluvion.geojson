@@ -1,0 +1,47 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -70.52155554450273,
+     -33.41791315207023
+    ]
+   },
+   "properties": {
+    "id": "park_sur",
+    "tipo": "punto",
+    "direccion": "sur",
+    "area_m2": 5846,
+    "nombre": "Plaza La Península",
+    "osm_way": 318324328,
+    "dist_zona_m": 614,
+    "sobre_cauce_m": 49,
+    "nota": "borrador automático (scripts/aluvion_sectores_destinos.py); revisar en el mapa"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -70.50516485675911,
+     -33.39812424188495
+    ]
+   },
+   "properties": {
+    "id": "school_norte",
+    "tipo": "punto",
+    "direccion": "norte",
+    "area_m2": 63151,
+    "nombre": "Colegio Scuola Italiana Vittorio Montiglio",
+    "osm_way": 31798604,
+    "dist_zona_m": 0,
+    "sobre_cauce_m": 13,
+    "nota": "borrador automático (scripts/aluvion_sectores_destinos.py); revisar en el mapa"
+   }
+  }
+ ]
+}

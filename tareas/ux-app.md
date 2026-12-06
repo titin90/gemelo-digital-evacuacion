@@ -21,7 +21,7 @@
 ├──────────────┬──────────────┬──────────────┬─────────────────────────┤
 │ En riesgo con│ En riesgo con│ Última hora  │ Población modelada      │
 │ alerta real  │ alerta 18:00 │ para 90 %    │ 11.676 (Censo 2017)     │
-│ 10.276       │ 8.957 (−13 %)│ HH:MM        │                         │
+│ 10.273       │ 9.307 (−9 %) │ HH:MM        │                         │
 ├──────────────┴──────────────┴──────────────┴─────────────────────────┤
 │ [Reloj de decisión] [Mapa] [Mensaje SAE] [Comparar escenarios]       │
 ```
@@ -76,14 +76,15 @@ fig_a, fig_b = figuras_lado_a_lado(comp)  # mismos ejes
 
 ## Observaciones del motor (para A)
 
-Con la población real (11.676 personas) y los cierres GOES:
+Con la población real (11.676 personas, sectores NE, SE, S y SO), pendiente del DEM y los cierres GOES:
 
 | Alerta | En riesgo | Evacuadas |
 | --- | --- | --- |
-| 17:40 | 6.943 | 4.149 |
-| 18:00 | 8.957 | 2.135 |
-| 18:37 | 10.276 | 817 |
+| 17:40 | 7.089 | 4.003 |
+| 18:00 | 9.307 | 1.785 |
+| 18:37 | 10.273 | 819 |
 
-- Con alerta a las 17:40 igual queda 63 % en riesgo: revisar si es por los cierres (empiezan 17:50) o por cómo se cuenta «en riesgo».
+- Con alerta a las 17:40 igual queda 61 % en riesgo. Parte se explica por los cierres: `cierres_vina_2024.json` (GOES) cierra 4.319 tramos a las 18:20, pero las isócronas de C1 recién entran a la zona entre 18:40 y 19:00. Hay que decidir cuál manda antes de A2 (ver `flujo-C.md`, C1).
 - `tiempo_evacuacion` queda fijo en 61 min desde 18:00.
-- Hoy la ruta «del sistema» es `rutas[0]` del sector, y los 4 sectores van al Liceo A-35: la comparación sale peor que «todos por la más rápida» hasta que entre la convergencia (A0).
+- Hoy la ruta «del sistema» es `rutas[0]` del sector: la comparación sale peor que «todos por la más rápida» hasta que entre la convergencia (A0).
+- El aluvión ya tiene datos en `data/aluvion_2026/` (2 sectores, 7.144 personas, 534 cierres entre 16:50 y 17:01). Con alerta a las 16:40 quedan ~2.800 en riesgo.
