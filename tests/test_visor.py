@@ -69,9 +69,12 @@ def test_datos_del_mapa():
     assert len(d['tramos']) == 2
     assert list(d['cierre'].values()) == [40.0]
     assert d['frentes'][0]['t'] == 30.0
-    # la línea de tiempo termina poco después del resultado final: es un prefijo de la serie
+    # la línea de tiempo termina poco después del resultado final: los cuadros de la serie son un prefijo de ella
     ts = [c['t'] for c in d['cuadros']]
-    assert ts and ts == [f['t'] for f in res['serie']][:len(ts)]
+    serie_ts = [f['t'] for f in res['serie']]
+    serie_ts_set = set(serie_ts)
+    serie_ts_cuadros = [c['t'] for c in d['cuadros'] if c['t'] in serie_ts_set]
+    assert serie_ts_cuadros and serie_ts_cuadros == serie_ts[:len(serie_ts_cuadros)]
     assert ts[-1] >= max(e['t'] for e in d['eventos'])
     html = html_visor(d)
     assert '/*__DATOS__*/' not in html
@@ -254,6 +257,73 @@ def test_puntos_y_eventos_del_relato():
     final = ev[-1]
     assert final['t'] == 10.0  # cuando las cifras dejan de cambiar
     assert '60 personas en bajo riesgo' in final['texto'] and '20 en riesgo' in final['texto']
+
+
+def test_margen_20_min():
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    res = simular_registrado(grafos, _catalogo(), [], PARAMS, semilla=3)
+    d = datos_visor(_gemelo(), grafos, res, [], {}, '18:00')
+    assert d['cuadros'][0]['t'] <= -20
+
+
+def test_ventana_natural():
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    res = simular_registrado(grafos, _catalogo(), CIERRES, PARAMS, semilla=3)
+    d = datos_visor(_gemelo(), grafos, res, CIERRES, {}, '18:00')
+    alert = 18 * 60
+    assert d['ventana_natural'][0] == alert + d['cuadros'][0]['t']
+    assert d['ventana_natural'][1] == alert + d['cuadros'][-1]['t']
+    d2 = datos_visor(_gemelo(), grafos, res, CIERRES, {}, '18:00', recortar=False)
+    assert len(d2['cuadros']) >= len(d['cuadros'])
+
+
+def test_aplicar_ventana():
+    from src.visor.mapa import aplicar_ventana
+    grupos = [{'id': 's1', 'sector': 's1', 'campamento': False, 'n': 10, 'total': 100}]
+    cuadros = [{'t': float(t), 'ev': 100 + t, 'ri': 5, 'ca': 0, 'oc': {}, 'fl': [],
+                'sg': [[100 + t, 5, 0]]} for t in range(-10, 36)]
+    datos = {'alerta': '18:00', 'cuadros': cuadros,
+             'eventos': [{'t': 0, 'tipo': 'alerta', 'titulo': 'x', 'texto': 'y'},
+                         {'t': 50, 'tipo': 'final', 'titulo': 'z', 'texto': 'w'},
+                         {'t': 70, 'tipo': 'amenaza', 'titulo': 'fuera', 'texto': 'fuera'}],
+             'grupos': grupos}
+    d = aplicar_ventana(datos, 1050, 1140)
+    ts = [c['t'] for c in d['cuadros']]
+    assert ts[0] == -30 and ts[-1] == 60
+    assert ts == list(range(-30, 61))
+    assert [e['t'] for e in d['eventos']] == [0, 50]
+    # el relleno inicial es vacío
+    assert all(c['ev'] == 0 and c['ri'] == 0 and c['ca'] == 0 and c['oc'] == {} and c['fl'] == []
+               for c in d['cuadros'] if c['t'] < -10)
+    # el relleno final copia ev y ri del último cuadro original
+    ultimo = d['cuadros'][-1]
+    assert ultimo['ev'] == 135 and ultimo['ri'] == 5
+    assert ultimo['ca'] == 0 and ultimo['oc'] == {} and ultimo['fl'] == []
+
+
+def test_javascript_valido_con_sync():
+    import os
+    import re
+    import shutil
+    import subprocess
+    import tempfile
+
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    res = simular_registrado(grafos, _catalogo(), CIERRES, PARAMS, semilla=3)
+    d = datos_visor(_gemelo(), grafos, res, CIERRES, {}, '18:00')
+    d['sync'] = 'test-sync'
+    html = html_visor(d)
+    m = re.search(r'<script>([\s\S]*?)</script>', html)
+    assert m
+    if shutil.which('node') is None:
+        pytest.skip('node no disponible')
+    with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as f:
+        f.write(m.group(1))
+        path = f.name
+    try:
+        subprocess.run(['node', '--check', path], check=True, capture_output=True)
+    finally:
+        os.unlink(path)
 
 
 def test_aluvion_en_el_visor(tmp_path):

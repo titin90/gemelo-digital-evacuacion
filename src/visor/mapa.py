@@ -25,6 +25,7 @@ PLANTILLA = Path(__file__).with_name('plantilla.html')
 COLORES_SECTOR = ['#2563eb', '#7c3aed', '#0d9488', '#db2777', '#475569', '#0891b2']
 PERSONAS_POR_PUNTO = 10
 SUFIJO_CAMPAMENTO = '-campamento'
+MARGEN_ANTES_ALERTA_MIN = 20
 
 _TRANSFORM_IN = pyproj.Transformer.from_crs('EPSG:4326', 'EPSG:32719', always_xy=True)
 
@@ -298,7 +299,7 @@ def _eventos(gemelo, cuadros, grupos, frentes_geom, cierre, amenaza, total, t_ll
 
 
 def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titulo='', amenaza='el fuego',
-                data_dir=None, llegada=None, aluvion=None):
+                data_dir=None, llegada=None, aluvion=None, recortar=True):
     """Todo lo que la página necesita, en un dict serializable."""
     tramos = _Tramos(grafos)
 
@@ -391,8 +392,10 @@ def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titu
     # minutos previos sin movimiento: la amenaza ya avanza y corta calles antes de que alguien salga
     if cuadros:
         antes = [t for t in [*cierre.values(), *(f['t'] for f in frentes)] if t < cuadros[0]['t']]
+        inicio = int(min(cuadros[0]['t'], -MARGEN_ANTES_ALERTA_MIN))
         if antes:
-            inicio = max(-60, int(min(antes)) - 3)
+            inicio = min(inicio, max(-60, int(min(antes)) - 3))
+        if inicio < cuadros[0]['t']:
             vacios = [{'t': float(t), 'ev': 0, 'ri': 0, 'ca': 0, 'oc': {}, 'fl': [],
                        'sg': [[0, 0, 0] for _ in grupos]} for t in range(inicio, int(cuadros[0]['t']))]
             cuadros = vacios + cuadros
@@ -411,8 +414,17 @@ def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titu
             eventos.append({'t': t0, 'tipo': 'amenaza', 'titulo': 'El aluvión baja por la quebrada',
                             'texto': f"Avanza por el cauce a unos {km_h:.0f} km/h y corta las calles que cruza."})
             eventos.sort(key=lambda e: e['t'])
-    # sin cola muerta: la línea de tiempo termina poco después de que las cifras dejan de cambiar
+    # ventana natural: [ini, fin] en minutos del día (hora de la alerta + t)
+    hh, mm = map(int, hora_alerta.split(':'))
+    alert_min = hh * 60 + mm
     if eventos and cuadros:
+        t_fin_natural = max(e['t'] for e in eventos) + 12
+    else:
+        t_fin_natural = cuadros[-1]['t'] if cuadros else 0.0
+    ventana_natural = [alert_min + cuadros[0]['t'] if cuadros else alert_min,
+                       alert_min + t_fin_natural]
+    # sin cola muerta: la línea de tiempo termina poco después de que las cifras dejan de cambiar
+    if recortar and eventos and cuadros:
         t_fin = max(e['t'] for e in eventos) + 12
         cuadros = [c for c in cuadros if c['t'] <= t_fin]
 
@@ -437,12 +449,43 @@ def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titu
         'cuadros': cuadros, 'rutas': rutas, 'plan': plan, 'tt': tt,
         'sectores': sectores, 'destinos': destinos, 'frentes': frentes,
         'grupos': grupos, 'puntos': puntos, 'personas_por_punto': PERSONAS_POR_PUNTO, 'eventos': eventos,
+        'ventana_natural': ventana_natural,
         # el fuego cubre también la vista amplia (avance antes de la alerta), no solo el bbox del gemelo
         'aluvion': datos_aluvion,
         'fuego': fuego_para_visor(llegada, {'lat_min': min(b['lat_min'], y0), 'lat_max': max(b['lat_max'], y1),
                                             'lon_min': min(b['lon_min'], x0), 'lon_max': max(b['lon_max'], x1)},
                                   hora_alerta),
     }
+
+
+def aplicar_ventana(datos, ini_dia, fin_dia):
+    """Recorta los datos de un visor a la ventana [ini_dia, fin_dia] (minutos del día).
+
+    Convierte a minutos desde la alerta de esos datos, quita los cuadros y eventos fuera
+    de la ventana, rellena al principio con cuadros vacíos (minuto a minuto) y al final
+    con las cifras del último cuadro. Devuelve los datos modificados.
+    """
+    hh, mm = map(int, datos['alerta'].split(':'))
+    alert_min = hh * 60 + mm
+    ini = round(ini_dia - alert_min)
+    fin = round(fin_dia - alert_min)
+    cuadros = [c for c in datos['cuadros'] if ini <= c['t'] <= fin]
+    eventos = [e for e in datos['eventos'] if ini <= e['t'] <= fin]
+    grupos = datos['grupos']
+    if cuadros:
+        vacios = [{'t': float(t), 'ev': 0, 'ri': 0, 'ca': 0, 'oc': {}, 'fl': [],
+                   'sg': [[0, 0, 0] for _ in grupos]} for t in range(ini, int(cuadros[0]['t']))]
+        cuadros = vacios + cuadros
+        ultimo = cuadros[-1]
+        llenos = []
+        for t in range(int(ultimo['t']) + 1, fin + 1):
+            llenos.append({'t': float(t), 'ev': ultimo['ev'], 'ri': ultimo['ri'], 'ca': 0,
+                           'oc': {}, 'fl': [], 'sg': [list(x) for x in ultimo['sg']]})
+        cuadros = cuadros + llenos
+    datos = dict(datos)
+    datos['cuadros'] = cuadros
+    datos['eventos'] = eventos
+    return datos
 
 
 def html_visor(datos):
