@@ -20,6 +20,8 @@ ZONA_DEFAULT = REPO_ROOT / 'insumos' / 'zona_evacuacion.geojson'
 AREA_DEFAULT = REPO_ROOT / 'insumos' / 'area_grafo.geojson'
 DESTINOS_DEFAULT = REPO_ROOT / 'insumos' / 'destinos.geojson'
 SECTORES_DEFAULT = REPO_ROOT / 'insumos' / 'sectores.geojson'  # ajuste manual (opcional)
+# Sumideros dentro de la amenaza no sirven de salida (Viña: zona quemada; aluvión: aguas abajo)
+AMENAZA_DEFAULT = REPO_ROOT / 'insumos' / 'perimetro_2024.geojson'
 POBLACION_ARCHIVO = 'poblacion_2017.geojson'  # scripts/poblacion_censo2017.py
 DEM_ARCHIVO = 'dem.tif'  # scripts/dem.py
 
@@ -315,7 +317,8 @@ def definir_destinos(bbox=BBOX):
 
 def construir_gemelo(data_dir='data', zona=ZONA_DEFAULT, poblacion=None, area=AREA_DEFAULT,
                      destinos=DESTINOS_DEFAULT, sectores_manual=SECTORES_DEFAULT,
-                     n_sectores=N_SECTORES, m2_por_persona=None, red_vial=None):
+                     n_sectores=N_SECTORES, m2_por_persona=None, red_vial=None,
+                     amenaza=AMENAZA_DEFAULT, margen_amenaza_m=100):
     """Carga ambos grafos, define sectores/destinos y guarda data/gemelo.json.
 
     - Población (B3): `poblacion` (por defecto `<data_dir>/poblacion_2017.geojson`) se asigna a
@@ -327,6 +330,8 @@ def construir_gemelo(data_dir='data', zona=ZONA_DEFAULT, poblacion=None, area=AR
       (necesita la zona). Sin zona, los cuadrantes del bbox de siempre.
     - Pendiente (B4): si los GraphML traen elevación, los tiempos la consideran, salvo que
       `red_vial` (grupo del escenario) traiga `efecto_pendiente: False`.
+    - Amenaza: los sumideros dentro de `amenaza` (GeoJSON) o a menos de `margen_amenaza_m`
+      se descartan (el mismo margen de calor que cierra las calles); `None` no descarta.
     """
     from src.config.escenario import Escenario
 
@@ -364,6 +369,12 @@ def construir_gemelo(data_dir='data', zona=ZONA_DEFAULT, poblacion=None, area=AR
     area_geom = sectores_mod.leer_geojson(area)
     sumideros = (sectores_mod.calcular_sumideros(G_autos, area_geom, zona_geom)
                  if area_geom is not None and zona_geom is not None else [])
+    amenaza_geom = sectores_mod.leer_geojson(amenaza) if amenaza else None
+    if amenaza_geom is not None:
+        from src.amenaza.aluvion import a_metros
+        amenaza_m = a_metros(amenaza_geom)
+        sumideros = [s for s in sumideros
+                     if amenaza_m.distance(a_metros(Point(s['lon'], s['lat']))) > margen_amenaza_m]
     todos_destinos = puntos + sumideros
 
     # sectores

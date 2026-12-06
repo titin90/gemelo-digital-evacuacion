@@ -6,19 +6,22 @@
    "geometry": {
     "type": "Point",
     "coordinates": [
-     -70.52155554450273,
-     -33.41791315207023
+     -70.50018982400925,
+     -33.40774348158429
     ]
    },
    "properties": {
-    "id": "park_sur",
+    "id": "pitch_sur",
     "tipo": "punto",
     "direccion": "sur",
-    "area_m2": 5846,
-    "nombre": "Plaza La Península",
-    "osm_way": 318324328,
-    "dist_zona_m": 614,
-    "sobre_cauce_m": 49,
+    "area_m2": 4582,
+    "nombre": "Plaza Dirt Jumps",
+    "osm_way": 1206296873,
+    "dist_zona_m": 466,
+    "sobre_cauce_m": 38,
+    "dist_boca_m": 820,
+    "lateral_m": 817,
+    "criterio": "en altura",
     "nota": "borrador automático (scripts/aluvion_sectores_destinos.py); revisar en el mapa"
    }
   },
@@ -27,19 +30,22 @@
    "geometry": {
     "type": "Point",
     "coordinates": [
-     -70.50516485675911,
-     -33.39812424188495
+     -70.51433534522108,
+     -33.397362204385146
     ]
    },
    "properties": {
     "id": "school_norte",
     "tipo": "punto",
     "direccion": "norte",
-    "area_m2": 63151,
-    "nombre": "Colegio Scuola Italiana Vittorio Montiglio",
-    "osm_way": 31798604,
-    "dist_zona_m": 0,
-    "sobre_cauce_m": 13,
+    "area_m2": 18233,
+    "nombre": "Colegio Cordillera de Las Condes",
+    "osm_way": 253029545,
+    "dist_zona_m": 246,
+    "sobre_cauce_m": 7,
+    "dist_boca_m": 1184,
+    "lateral_m": 589,
+    "criterio": "sin altura en esta ribera: a --min-lateral-m o más del flujo",
     "nota": "borrador automático (scripts/aluvion_sectores_destinos.py); revisar en el mapa"
    }
   }

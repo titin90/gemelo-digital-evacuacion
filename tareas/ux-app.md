@@ -21,7 +21,7 @@
 ├──────────────┬──────────────┬──────────────┬─────────────────────────┤
 │ En riesgo con│ En riesgo con│ Última hora  │ Población modelada      │
 │ alerta real  │ alerta 18:00 │ para 90 %    │ 11.676 (Censo 2017)     │
-│ 10.273       │ 9.307 (−9 %) │ HH:MM        │                         │
+│ 10.329       │ 9.218 (−11 %)│ HH:MM        │                         │
 ├──────────────┴──────────────┴──────────────┴─────────────────────────┤
 │ [Reloj de decisión] [Mapa] [Mensaje SAE] [Comparar escenarios]       │
 ```
@@ -76,15 +76,16 @@ fig_a, fig_b = figuras_lado_a_lado(comp)  # mismos ejes
 
 ## Observaciones del motor (para A)
 
-Con la población real (11.676 personas, sectores NE, SE, S y SO), pendiente del DEM y los cierres GOES:
+Con la población real (11.676 personas, sectores N, N2, NE y SO), pendiente del DEM, sin sumideros en la zona quemada y con los cierres GOES:
 
 | Alerta | En riesgo | Evacuadas |
 | --- | --- | --- |
-| 17:40 | 7.089 | 4.003 |
-| 18:00 | 9.307 | 1.785 |
-| 18:37 | 10.273 | 819 |
+| 17:40 | 7.928 | 3.164 |
+| 18:00 | 9.218 | 1.874 |
+| 18:37 | 10.329 | 764 |
 
-- Con alerta a las 17:40 igual queda 61 % en riesgo. Parte se explica por los cierres: `cierres_vina_2024.json` (GOES) cierra 4.319 tramos a las 18:20, pero las isócronas de C1 recién entran a la zona entre 18:40 y 19:00. Hay que decidir cuál manda antes de A2 (ver `flujo-C.md`, C1).
+- Con alerta a las 17:40 igual queda 68 % en riesgo. La razón principal son los cierres: `cierres_vina_2024.json` (GOES, píxel de ~2 km) cierra casi todo el cerro de golpe hacia las 18:20, mientras que las isócronas de C1 muestran el frente entrando a la zona entre 18:40 y 19:00 desde el sur. Propuesta: que A2 genere los cierres desde las isócronas (ver `flujo-C.md`, C1).
+- Los sumideros del sur (Ruta 64, Camino Troncal, Camino El Olivar, Los Carrera) quedaban en el borde de la zona quemada: ahora el gemelo los descarta (perímetro + 100 m). Quedan 4, al norte y al poniente.
 - `tiempo_evacuacion` queda fijo en 61 min desde 18:00.
 - Hoy la ruta «del sistema» es `rutas[0]` del sector: la comparación sale peor que «todos por la más rápida» hasta que entre la convergencia (A0).
-- El aluvión ya tiene datos en `data/aluvion_2026/` (2 sectores, 7.144 personas, 534 cierres entre 16:50 y 17:01). Con alerta a las 16:40 quedan ~2.800 en riesgo.
+- El aluvión ya tiene datos en `data/aluvion_2026/` (2 sectores, 534 cierres entre 16:50 y 17:01). Con alerta a las 16:40 quedan ~2.850 en riesgo.

@@ -4,14 +4,19 @@
 No reemplaza la revisión en el mapa: es un punto de partida para geojson.io.
 
 - Sectores: la zona de evacuación partida por la trayectoria, uno a cada lado del cauce.
+- Aguas abajo: lo que queda más allá del fin de la trayectoria, en la dirección del flujo.
+  El gemelo descarta los sumideros que caen ahí (`--amenaza` del generador; P6-S3).
 - Destinos: espacios abiertos de OSM (canchas, parques, colegios) que quedan más altos
-  que el cauce frente a ellos, a los lados y no aguas abajo. Se elige el de más área
-  libre en cada lado, entre los que están a `--max-dist-m` o menos de la zona.
+  que el cauce frente a ellos, lejos de la boca, a los lados y no aguas abajo. Se elige
+  el de más área libre en cada lado, entre los que están a `--max-dist-m` o menos de la zona.
+  Si una ribera no tiene nada alto (terreno plano), se elige el de más área
+  entre los que no quedan bajo el cauce y están a `--min-lateral-m` o más.
 
 Uso:
     .venv/bin/python scripts/aluvion_sectores_destinos.py
 
-Salidas: insumos/sectores_aluvion.geojson, insumos/destinos_aluvion.geojson
+Salidas: insumos/sectores_aluvion.geojson, insumos/destinos_aluvion.geojson,
+insumos/aguas_abajo_aluvion.geojson
 """
 import argparse
 import json
@@ -23,7 +28,7 @@ import osmium
 import rasterio
 import shapely
 from pyproj import Transformer
-from shapely.geometry import LineString, Point, mapping, shape
+from shapely.geometry import LineString, Point, Polygon, mapping, shape
 from shapely.ops import split, unary_union
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -123,6 +128,15 @@ def nombre_lado(linea, s):
     return ['oriente', 'norte', 'poniente', 'sur'][int(((ang + 45) % 360) // 90)]
 
 
+def aguas_abajo(tray, metros=20000):
+    """Semiplano más allá del fin de la trayectoria, según la dirección boca → fin."""
+    a, b = np.array(tray.coords[0]), np.array(tray.coords[-1])
+    v = (b - a) / np.linalg.norm(b - a)
+    n = np.array([-v[1], v[0]])
+    return Polygon([b + n * metros, b + n * metros + v * metros,
+                    b - n * metros + v * metros, b - n * metros])
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--zona', default=str(ROOT / 'insumos/zona_evacuacion_aluvion.geojson'))
@@ -131,13 +145,21 @@ def main():
     ap.add_argument('--dem', default=str(ROOT / 'data/aluvion_2026/dem.tif'))
     ap.add_argument('--max-dist-m', type=float, default=800,
                     help='distancia máxima de un destino a la zona')
-    ap.add_argument('--min-altura-m', type=float, default=10,
+    ap.add_argument('--area', default=str(ROOT / 'insumos/area_grafo_aluvion.geojson'))
+    ap.add_argument('--min-dist-boca-m', type=float, default=500,
+                    help='distancia mínima de un destino a la boca de la quebrada')
+    ap.add_argument('--min-altura-m', type=float, default=20,
                     help='cuánto más alto que el cauce frente a él debe quedar un destino')
     ap.add_argument('--min-area-m2', type=float, default=1500)
+    ap.add_argument('--min-lateral-m', type=float, default=400,
+                    help='respaldo sin altura: distancia mínima del destino al flujo')
+    ap.add_argument('--max-dist-respaldo-m', type=float, default=1500,
+                    help='respaldo sin altura: distancia máxima a la zona')
     ap.add_argument('--margen-cauce-m', type=float, default=150,
                     help='distancia mínima de un destino a la trayectoria')
     ap.add_argument('--sectores', default=str(ROOT / 'insumos/sectores_aluvion.geojson'))
     ap.add_argument('--destinos', default=str(ROOT / 'insumos/destinos_aluvion.geojson'))
+    ap.add_argument('--aguas-abajo', default=str(ROOT / 'insumos/aguas_abajo_aluvion.geojson'))
     args = ap.parse_args()
 
     zona = a_metros(unary_union([g for g, _ in leer_geojson(args.zona)]))
@@ -156,32 +178,45 @@ def main():
                                         'lado': s, 'nota': NOTA}})
     escribir(args.sectores, sectores)
 
+    area = a_metros(unary_union([g for g, _ in leer_geojson(args.area)]))
+    abajo = aguas_abajo(tray).intersection(area.buffer(1000))
+    escribir(args.aguas_abajo, [{'type': 'Feature', 'geometry': mapping(a_lonlat(abajo)),
+                                 'properties': {'nota': NOTA + '; semiplano más allá del fin del flujo'}}])
+    boca = Point(tray.coords[0])
+
     # Destinos
     with rasterio.open(args.dem) as dem:
         candidatos = []
         for gm, area_libre, tags in espacios_abiertos(args.osm):
             c = gm.representative_point()
-            if area_libre < args.min_area_m2 or zona.distance(c) > args.max_dist_m:
+            if area_libre < args.min_area_m2 or zona.distance(c) > max(args.max_dist_m, args.max_dist_respaldo_m):
                 continue
             if tray.distance(c) < args.margen_cauce_m:
                 continue
-            d = tray.project(c)
-            if d >= tray.length - 1:  # más allá del fin del flujo = aguas abajo
+            if abajo.covers(c) or boca.distance(c) < args.min_dist_boca_m:
                 continue
+            d = tray.project(c)
             z_dest, z_cauce = elevacion(dem, [c, tray.interpolate(d)])
-            if z_dest - z_cauce < args.min_altura_m:
+            if z_dest < z_cauce:
                 continue
             candidatos.append({'centro': c, 'area_m2': area_libre, 'tags': tags,
                                'lado': lado(tray, c), 'sobre_cauce_m': z_dest - z_cauce,
-                               'dist_zona_m': zona.distance(c)})
+                               'dist_zona_m': zona.distance(c), 'dist_boca_m': boca.distance(c),
+                               'lateral_m': tray.distance(c)})
 
     destinos = []
     for s in sorted(por_lado, reverse=True):
-        del_lado = sorted((c for c in candidatos if c['lado'] == s), key=lambda c: -c['area_m2'])
-        if not del_lado:
+        altos = [c for c in candidatos if c['lado'] == s and c['sobre_cauce_m'] >= args.min_altura_m
+                 and c['dist_zona_m'] <= args.max_dist_m]
+        lejanos = [c for c in candidatos if c['lado'] == s and c['lateral_m'] >= args.min_lateral_m
+                   and c['dist_zona_m'] <= args.max_dist_respaldo_m]
+        if altos:
+            c, criterio = max(altos, key=lambda c: c['area_m2']), 'en altura'
+        elif lejanos:
+            c, criterio = max(lejanos, key=lambda c: c['area_m2']), 'sin altura en esta ribera: a --min-lateral-m o más del flujo'
+        else:
             print(f'aviso: sin destino en la ribera {nombre_lado(tray, s)}')
             continue
-        c = del_lado[0]
         t = c['tags']
         nombre = t['nombre'] or {'pitch': 'Cancha', 'park': 'Plaza', 'school': 'Colegio'}.get(
             t['valor'], t['valor'].capitalize())
@@ -191,7 +226,8 @@ def main():
             'tipo': 'punto', 'direccion': nombre_lado(tray, s),
             'area_m2': round(c['area_m2']), 'nombre': nombre, 'osm_way': t['osm_way'],
             'dist_zona_m': round(c['dist_zona_m']),
-            'sobre_cauce_m': round(c['sobre_cauce_m']), 'nota': NOTA,
+            'sobre_cauce_m': round(c['sobre_cauce_m']), 'dist_boca_m': round(c['dist_boca_m']),
+            'lateral_m': round(c['lateral_m']), 'criterio': criterio, 'nota': NOTA,
         }})
     escribir(args.destinos, destinos)
 
@@ -199,7 +235,7 @@ def main():
         print('sector', f['properties']['id'], f['properties']['nombre'])
     for f in destinos:
         p = f['properties']
-        print('destino', p['id'], p['nombre'], f"{p['area_m2']} m²",
+        print('destino', p['id'], p['nombre'], p['criterio'], f"{p['area_m2']} m²", f"{p['lateral_m']} m del flujo",
               f"+{p['sobre_cauce_m']} m sobre el cauce", f"{p['dist_zona_m']} m de la zona")
     print(f'{len(candidatos)} candidatos; escritos {args.sectores} y {args.destinos}')
 
