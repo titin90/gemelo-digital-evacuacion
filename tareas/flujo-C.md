@@ -16,7 +16,7 @@ Consigue los insumos que el código de los otros flujos va a usar (perímetro e 
 | --- | --- | --- | --- |
 | C1 | Perímetro e isócronas 2024; preguntar por los datos GOES | — | Borrador hecho: falta revisión a mano, H8 y validar con A2 |
 | C2 | Documentación al día (tabla de supuestos en `producto.md`) | — | Hecho |
-| C3 | Aluvión: insumos, cierres escalonados, escenario | Código: —. Datos: B1 y B3 en `main` | Código, tests y escenario hechos; faltan los insumos a mano y los datos (I-3) |
+| C3 | Aluvión: insumos, cierres escalonados, escenario | Código: —. Datos: B1 y B3 en `main` | Código, tests y escenario hechos; insumos en borrador (revisar la boca); faltan los datos (I-3) |
 | C4 | Campamentos: insumos y módulo de población por sector | Código: —. Datos: B2 y B3 | Pendiente |
 
 C1 conviene hacerlo primero: A2 queda programado con datos sintéticos y espera estas isócronas para la corrida real.
