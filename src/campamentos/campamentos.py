@@ -32,6 +32,13 @@ from src.amenaza.aluvion import a_metros
 PERSONAS_POR_VIVIENDA = 3.1   # P3, editable
 
 
+
+def _relativa_al_repo(ruta):
+    """El JSON se versiona: la ruta no debe depender de la máquina."""
+    ruta = Path(ruta).resolve()
+    raiz = Path(__file__).resolve().parents[2]
+    return str(ruta.relative_to(raiz)) if ruta.is_relative_to(raiz) else str(ruta)
+
 def _leer_json(valor):
     return json.loads(Path(valor).read_text(encoding='utf-8')) if isinstance(
         valor, (str, Path)) else valor
@@ -162,7 +169,7 @@ def main(argv=None):
         'personas_por_sector': {k: round(v, 1) for k, v in sorted(por_sector.items())},
         'total': round(sum(por_sector.values()), 1),
         'personas_por_vivienda': args.personas_por_vivienda,
-        'campamentos': str(args.campamentos),
+        'campamentos': _relativa_al_repo(args.campamentos),
         'huellas': huellas,
         'sin_dato': sin_dato,
     }

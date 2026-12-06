@@ -1,6 +1,6 @@
 # data/
 
-Datos descargados o generados; no versionados.
+Datos descargados o generados. Van en el repo para que la app corra al clonarlo, sin regenerar nada. La excepción es `chile-latest.osm.pbf` (353 MB, sobre el límite de GitHub): solo hace falta para regenerar los grafos.
 
 | Archivo | Lo genera | Contenido |
 | --- | --- | --- |

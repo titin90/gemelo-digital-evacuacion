@@ -5,7 +5,8 @@ venv/
 .env
 .DS_Store
 *.egg-info/
-data/*
-!data/README.md
+.pytest_cache/
+# extract OSM de Chile (353 MB, sobre el límite de GitHub): solo hace falta para regenerar data/
+data/chile-latest.osm.pbf
 .streamlit/*
 !.streamlit/config.toml

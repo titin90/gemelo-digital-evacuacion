@@ -1,0 +1,27 @@
+{
+  "personas_por_sector": {
+    "N": 364.5,
+    "N2": 2569.4,
+    "NE": 401.3
+  },
+  "total": 3335.3,
+  "personas_por_vivienda": 3.1,
+  "campamentos": "insumos/campamentos.geojson",
+  "huellas": null,
+  "sin_dato": [
+    "Sin nombre - 7",
+    "Sauce 3",
+    "Río Valdivia",
+    "Comunidad Habitacional Alto Calichero",
+    "Gabriela Mistral",
+    "Valle de la Luna - Ampliación Lago cóndor",
+    "Los Almendros B",
+    "Esfuerzo por un sueño",
+    "Juventud Unida",
+    "Guinea",
+    "Antonio Vara-Mena",
+    "Juan Arriagada",
+    "Solidaridad",
+    "Parte de Esfuerzo por un sueño"
+  ]
+}

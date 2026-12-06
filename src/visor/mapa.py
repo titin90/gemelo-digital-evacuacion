@@ -354,6 +354,8 @@ def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titu
             poblacion_nodos = json.loads((d / 'poblacion_nodos.json').read_text(encoding='utf-8'))
         if (d / 'campamentos_por_sector.json').exists():
             ruta = Path(json.loads((d / 'campamentos_por_sector.json').read_text(encoding='utf-8')).get('campamentos', ''))
+            if not ruta.is_absolute():
+                ruta = Path(__file__).resolve().parents[2] / ruta
             if ruta.is_file():
                 campamentos = [shape(f['geometry']).buffer(0)
                                for f in json.loads(ruta.read_text(encoding='utf-8'))['features']]

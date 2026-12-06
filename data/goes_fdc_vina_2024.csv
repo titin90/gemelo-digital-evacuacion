@@ -1,0 +1,368 @@
+hora_local,lat,lon,mask,tipo,potencia_MW
+17:00,-33.1014,-71.5028,32,nube (filtrado),
+17:00,-33.1015,-71.4806,33,prob alta (filtrado),142.7
+17:00,-33.1251,-71.524,33,prob alta (filtrado),287.7
+17:00,-33.1253,-71.5017,32,nube (filtrado),
+17:00,-33.1254,-71.4795,30,procesado (filtrado),1543.6
+17:00,-33.1255,-71.4572,30,procesado (filtrado),193.9
+17:00,-33.149,-71.5229,30,procesado (filtrado),1538.3
+17:00,-33.1491,-71.5006,32,nube (filtrado),
+17:00,-33.1493,-71.4783,33,prob alta (filtrado),909.4
+17:10,-33.1014,-71.5028,32,nube (filtrado),
+17:10,-33.1015,-71.4806,33,prob alta (filtrado),482.6
+17:10,-33.1251,-71.524,33,prob alta (filtrado),435.3
+17:10,-33.1253,-71.5017,30,procesado (filtrado),1977.8
+17:10,-33.1254,-71.4795,30,procesado (filtrado),2279.4
+17:10,-33.1255,-71.4572,30,procesado (filtrado),248.6
+17:10,-33.149,-71.5229,30,procesado (filtrado),1199.3
+17:10,-33.1491,-71.5006,31,saturado (filtrado),
+17:10,-33.1493,-71.4783,30,procesado (filtrado),1323.5
+17:10,-33.1494,-71.4561,33,prob alta (filtrado),87.9
+17:20,-33.1013,-71.5251,30,procesado (filtrado),132.2
+17:20,-33.1014,-71.5028,32,nube (filtrado),
+17:20,-33.1015,-71.4806,35,prob baja (filtrado),
+17:20,-33.1017,-71.4583,33,prob alta (filtrado),276.1
+17:20,-33.1251,-71.524,33,prob alta (filtrado),882.8
+17:20,-33.1253,-71.5017,31,saturado (filtrado),
+17:20,-33.1254,-71.4795,31,saturado (filtrado),
+17:20,-33.1255,-71.4572,33,prob alta (filtrado),516.9
+17:20,-33.149,-71.5229,30,procesado (filtrado),1283.1
+17:20,-33.1491,-71.5006,31,saturado (filtrado),
+17:20,-33.1493,-71.4783,30,procesado (filtrado),1490.1
+17:20,-33.1494,-71.4561,30,procesado (filtrado),102.2
+17:30,-33.0775,-71.5039,32,nube (filtrado),
+17:30,-33.0777,-71.4817,33,prob alta (filtrado),423.0
+17:30,-33.0778,-71.4594,33,prob alta (filtrado),223.0
+17:30,-33.1013,-71.5251,30,procesado (filtrado),117.8
+17:30,-33.1014,-71.5028,32,nube (filtrado),
+17:30,-33.1015,-71.4806,31,saturado (filtrado),
+17:30,-33.1017,-71.4583,30,procesado (filtrado),1417.9
+17:30,-33.1251,-71.524,35,prob baja (filtrado),
+17:30,-33.1253,-71.5017,31,saturado (filtrado),
+17:30,-33.1254,-71.4795,31,saturado (filtrado),
+17:30,-33.149,-71.5229,30,procesado (filtrado),1285.2
+17:30,-33.1491,-71.5006,31,saturado (filtrado),
+17:30,-33.1493,-71.4783,30,procesado (filtrado),1805.7
+17:30,-33.1494,-71.4561,34,prob media (filtrado),72.9
+17:40,-33.0774,-71.5262,32,nube (filtrado),
+17:40,-33.0775,-71.5039,32,nube (filtrado),
+17:40,-33.0777,-71.4817,33,prob alta (filtrado),1228.4
+17:40,-33.0778,-71.4594,33,prob alta (filtrado),552.8
+17:40,-33.1013,-71.5251,30,procesado (filtrado),182.9
+17:40,-33.1014,-71.5028,32,nube (filtrado),
+17:40,-33.1015,-71.4806,31,saturado (filtrado),
+17:40,-33.1017,-71.4583,30,procesado (filtrado),1398.5
+17:40,-33.1251,-71.524,30,procesado (filtrado),784.3
+17:40,-33.1253,-71.5017,31,saturado (filtrado),
+17:40,-33.1254,-71.4795,30,procesado (filtrado),2221.4
+17:40,-33.1255,-71.4572,30,procesado (filtrado),539.1
+17:40,-33.149,-71.5229,30,procesado (filtrado),1536.7
+17:40,-33.1491,-71.5006,31,saturado (filtrado),
+17:40,-33.1493,-71.4783,30,procesado (filtrado),2026.0
+17:40,-33.1494,-71.4561,33,prob alta (filtrado),94.7
+17:50,-33.0537,-71.505,32,nube (filtrado),
+17:50,-33.0538,-71.4828,32,nube (filtrado),
+17:50,-33.054,-71.4605,33,prob alta (filtrado),104.4
+17:50,-33.0774,-71.5262,32,nube (filtrado),
+17:50,-33.0775,-71.5039,32,nube (filtrado),
+17:50,-33.0777,-71.4817,32,nube (filtrado),
+17:50,-33.0778,-71.4594,30,procesado (filtrado),864.8
+17:50,-33.1013,-71.5251,32,nube (filtrado),
+17:50,-33.1014,-71.5028,32,nube (filtrado),
+17:50,-33.1015,-71.4806,31,saturado (filtrado),
+17:50,-33.1017,-71.4583,30,procesado (filtrado),1163.2
+17:50,-33.1018,-71.4361,30,procesado (filtrado),77.1
+17:50,-33.1251,-71.524,30,procesado (filtrado),653.1
+17:50,-33.1253,-71.5017,31,saturado (filtrado),
+17:50,-33.1254,-71.4795,30,procesado (filtrado),2078.9
+17:50,-33.1255,-71.4572,30,procesado (filtrado),400.5
+17:50,-33.149,-71.5229,30,procesado (filtrado),1385.1
+17:50,-33.1491,-71.5006,31,saturado (filtrado),
+17:50,-33.1493,-71.4783,30,procesado (filtrado),1817.1
+17:50,-33.1494,-71.4561,33,prob alta (filtrado),119.4
+18:00,-33.0536,-71.5273,32,nube (filtrado),
+18:00,-33.0537,-71.505,32,nube (filtrado),
+18:00,-33.0538,-71.4828,32,nube (filtrado),
+18:00,-33.054,-71.4605,33,prob alta (filtrado),262.2
+18:00,-33.0774,-71.5262,32,nube (filtrado),
+18:00,-33.0775,-71.5039,32,nube (filtrado),
+18:00,-33.0777,-71.4817,31,saturado (filtrado),
+18:00,-33.0778,-71.4594,30,procesado (filtrado),1584.1
+18:00,-33.078,-71.4372,30,procesado (filtrado),81.6
+18:00,-33.1013,-71.5251,30,procesado (filtrado),249.4
+18:00,-33.1014,-71.5028,32,nube (filtrado),
+18:00,-33.1015,-71.4806,31,saturado (filtrado),
+18:00,-33.1017,-71.4583,30,procesado (filtrado),1528.7
+18:00,-33.1251,-71.524,30,procesado (filtrado),750.3
+18:00,-33.1253,-71.5017,31,saturado (filtrado),
+18:00,-33.1254,-71.4795,31,saturado (filtrado),
+18:00,-33.1255,-71.4572,33,prob alta (filtrado),309.6
+18:00,-33.149,-71.5229,30,procesado (filtrado),1093.1
+18:00,-33.1491,-71.5006,31,saturado (filtrado),
+18:00,-33.1493,-71.4783,30,procesado (filtrado),2222.7
+18:00,-33.1494,-71.4561,33,prob alta (filtrado),204.0
+18:10,-33.0536,-71.5273,32,nube (filtrado),
+18:10,-33.0537,-71.505,33,prob alta (filtrado),912.6
+18:10,-33.0538,-71.4828,32,nube (filtrado),
+18:10,-33.054,-71.4605,32,nube (filtrado),
+18:10,-33.0774,-71.5262,30,procesado (filtrado),918.2
+18:10,-33.0775,-71.5039,31,saturado (filtrado),
+18:10,-33.0777,-71.4817,31,saturado (filtrado),
+18:10,-33.0778,-71.4594,30,procesado (filtrado),2241.6
+18:10,-33.1013,-71.5251,30,procesado (filtrado),191.4
+18:10,-33.1014,-71.5028,32,nube (filtrado),
+18:10,-33.1015,-71.4806,31,saturado (filtrado),
+18:10,-33.1017,-71.4583,30,procesado (filtrado),1377.5
+18:10,-33.1251,-71.524,30,procesado (filtrado),556.7
+18:10,-33.1253,-71.5017,31,saturado (filtrado),
+18:10,-33.1254,-71.4795,31,saturado (filtrado),
+18:10,-33.1255,-71.4572,35,prob baja (filtrado),
+18:10,-33.149,-71.5229,30,procesado (filtrado),986.9
+18:10,-33.1491,-71.5006,31,saturado (filtrado),
+18:10,-33.1493,-71.4783,32,nube (filtrado),
+18:10,-33.1494,-71.4561,33,prob alta (filtrado),221.1
+18:20,-33.0297,-71.5283,32,nube (filtrado),
+18:20,-33.0299,-71.5061,32,nube (filtrado),
+18:20,-33.03,-71.4839,32,nube (filtrado),
+18:20,-33.0536,-71.5273,32,nube (filtrado),
+18:20,-33.0537,-71.505,31,saturado (filtrado),
+18:20,-33.0538,-71.4828,30,procesado (filtrado),2077.5
+18:20,-33.054,-71.4605,30,procesado (filtrado),467.2
+18:20,-33.0774,-71.5262,30,procesado (filtrado),922.6
+18:20,-33.0775,-71.5039,31,saturado (filtrado),
+18:20,-33.0777,-71.4817,31,saturado (filtrado),
+18:20,-33.0778,-71.4594,30,procesado (filtrado),1258.8
+18:20,-33.1013,-71.5251,30,procesado (filtrado),230.4
+18:20,-33.1014,-71.5028,32,nube (filtrado),
+18:20,-33.1015,-71.4806,31,saturado (filtrado),
+18:20,-33.1017,-71.4583,30,procesado (filtrado),942.3
+18:20,-33.1251,-71.524,30,procesado (filtrado),391.4
+18:20,-33.1253,-71.5017,31,saturado (filtrado),
+18:20,-33.1254,-71.4795,31,saturado (filtrado),
+18:20,-33.1255,-71.4572,33,prob alta (filtrado),585.0
+18:20,-33.149,-71.5229,30,procesado (filtrado),842.5
+18:20,-33.1491,-71.5006,31,saturado (filtrado),
+18:20,-33.1493,-71.4783,32,nube (filtrado),
+18:20,-33.1494,-71.4561,30,procesado (filtrado),246.1
+18:30,-33.0297,-71.5283,32,nube (filtrado),
+18:30,-33.0299,-71.5061,32,nube (filtrado),
+18:30,-33.03,-71.4839,32,nube (filtrado),
+18:30,-33.0536,-71.5273,32,nube (filtrado),
+18:30,-33.0537,-71.505,31,saturado (filtrado),
+18:30,-33.0538,-71.4828,30,procesado (filtrado),1986.4
+18:30,-33.0774,-71.5262,30,procesado (filtrado),1002.3
+18:30,-33.0775,-71.5039,32,nube (filtrado),
+18:30,-33.0777,-71.4817,31,saturado (filtrado),
+18:30,-33.0778,-71.4594,30,procesado (filtrado),1142.7
+18:30,-33.1013,-71.5251,30,procesado (filtrado),269.6
+18:30,-33.1014,-71.5028,32,nube (filtrado),
+18:30,-33.1015,-71.4806,32,nube (filtrado),
+18:30,-33.1017,-71.4583,30,procesado (filtrado),871.7
+18:30,-33.1251,-71.524,30,procesado (filtrado),396.3
+18:30,-33.1253,-71.5017,32,nube (filtrado),
+18:30,-33.1254,-71.4795,31,saturado (filtrado),
+18:30,-33.1255,-71.4572,33,prob alta (filtrado),488.9
+18:30,-33.149,-71.5229,30,procesado (filtrado),830.3
+18:30,-33.1491,-71.5006,30,procesado (filtrado),2299.8
+18:30,-33.1493,-71.4783,30,procesado (filtrado),2108.5
+18:30,-33.1494,-71.4561,33,prob alta (filtrado),388.1
+18:40,-33.0297,-71.5283,32,nube (filtrado),
+18:40,-33.0299,-71.5061,32,nube (filtrado),
+18:40,-33.03,-71.4839,30,procesado (filtrado),853.0
+18:40,-33.0301,-71.4617,33,prob alta (filtrado),117.2
+18:40,-33.0536,-71.5273,32,nube (filtrado),
+18:40,-33.0537,-71.505,31,saturado (filtrado),
+18:40,-33.0538,-71.4828,31,saturado (filtrado),
+18:40,-33.054,-71.4605,30,procesado (filtrado),489.7
+18:40,-33.0774,-71.5262,32,nube (filtrado),
+18:40,-33.0775,-71.5039,31,saturado (filtrado),
+18:40,-33.0777,-71.4817,31,saturado (filtrado),
+18:40,-33.0778,-71.4594,32,nube (filtrado),
+18:40,-33.1013,-71.5251,30,procesado (filtrado),169.0
+18:40,-33.1014,-71.5028,32,nube (filtrado),
+18:40,-33.1015,-71.4806,30,procesado (filtrado),2072.9
+18:40,-33.1017,-71.4583,30,procesado (filtrado),890.8
+18:40,-33.1251,-71.524,30,procesado (filtrado),341.9
+18:40,-33.1253,-71.5017,32,nube (filtrado),
+18:40,-33.1254,-71.4795,32,nube (filtrado),
+18:40,-33.1255,-71.4572,33,prob alta (filtrado),357.2
+18:40,-33.149,-71.5229,30,procesado (filtrado),771.8
+18:40,-33.1491,-71.5006,31,saturado (filtrado),
+18:40,-33.1493,-71.4783,32,nube (filtrado),
+18:50,-33.0297,-71.5283,32,nube (filtrado),
+18:50,-33.0299,-71.5061,32,nube (filtrado),
+18:50,-33.03,-71.4839,30,procesado (filtrado),1482.5
+18:50,-33.0301,-71.4617,33,prob alta (filtrado),198.7
+18:50,-33.0536,-71.5273,32,nube (filtrado),
+18:50,-33.0537,-71.505,31,saturado (filtrado),
+18:50,-33.0538,-71.4828,31,saturado (filtrado),
+18:50,-33.054,-71.4605,30,procesado (filtrado),707.2
+18:50,-33.0774,-71.5262,32,nube (filtrado),
+18:50,-33.0775,-71.5039,30,procesado (filtrado),2031.7
+18:50,-33.0777,-71.4817,30,procesado (filtrado),2010.0
+18:50,-33.0778,-71.4594,30,procesado (filtrado),774.9
+18:50,-33.1013,-71.5251,33,prob alta (filtrado),132.9
+18:50,-33.1014,-71.5028,32,nube (filtrado),
+18:50,-33.1015,-71.4806,30,procesado (filtrado),1434.5
+18:50,-33.1017,-71.4583,30,procesado (filtrado),670.0
+18:50,-33.1251,-71.524,30,procesado (filtrado),304.3
+18:50,-33.1253,-71.5017,32,nube (filtrado),
+18:50,-33.1254,-71.4795,32,nube (filtrado),
+18:50,-33.1255,-71.4572,33,prob alta (filtrado),179.8
+18:50,-33.149,-71.5229,30,procesado (filtrado),603.6
+18:50,-33.1491,-71.5006,30,procesado (filtrado),2155.1
+18:50,-33.1493,-71.4783,31,saturado (filtrado),
+18:50,-33.1494,-71.4561,33,prob alta (filtrado),293.4
+19:00,-33.006,-71.5072,32,nube (filtrado),
+19:00,-33.0062,-71.485,30,procesado (filtrado),167.9
+19:00,-33.0297,-71.5283,32,nube (filtrado),
+19:00,-33.0299,-71.5061,30,procesado (filtrado),1321.3
+19:00,-33.03,-71.4839,32,nube (filtrado),
+19:00,-33.0301,-71.4617,32,nube (filtrado),
+19:00,-33.0536,-71.5273,32,nube (filtrado),
+19:00,-33.0537,-71.505,32,nube (filtrado),
+19:00,-33.0538,-71.4828,30,procesado (filtrado),1948.0
+19:00,-33.054,-71.4605,30,procesado (filtrado),510.2
+19:00,-33.0774,-71.5262,32,nube (filtrado),
+19:00,-33.0775,-71.5039,30,procesado (filtrado),2007.4
+19:00,-33.0777,-71.4817,30,procesado (filtrado),1799.8
+19:00,-33.0778,-71.4594,30,procesado (filtrado),820.6
+19:00,-33.1013,-71.5251,33,prob alta (filtrado),165.6
+19:00,-33.1014,-71.5028,32,nube (filtrado),
+19:00,-33.1015,-71.4806,30,procesado (filtrado),1471.6
+19:00,-33.1017,-71.4583,30,procesado (filtrado),552.0
+19:00,-33.1251,-71.524,30,procesado (filtrado),296.0
+19:00,-33.1253,-71.5017,32,nube (filtrado),
+19:00,-33.1254,-71.4795,32,nube (filtrado),
+19:00,-33.1255,-71.4572,33,prob alta (filtrado),173.8
+19:00,-33.149,-71.5229,30,procesado (filtrado),622.3
+19:00,-33.1491,-71.5006,30,procesado (filtrado),1646.0
+19:00,-33.1493,-71.4783,32,nube (filtrado),
+19:00,-33.1494,-71.4561,35,prob baja (filtrado),
+19:10,-33.006,-71.5072,30,procesado (filtrado),282.5
+19:10,-33.0062,-71.485,30,procesado (filtrado),294.4
+19:10,-33.0297,-71.5283,30,procesado (filtrado),184.6
+19:10,-33.0299,-71.5061,30,procesado (filtrado),1206.1
+19:10,-33.03,-71.4839,30,procesado (filtrado),1155.1
+19:10,-33.0301,-71.4617,32,nube (filtrado),
+19:10,-33.0536,-71.5273,32,nube (filtrado),
+19:10,-33.0537,-71.505,30,procesado (filtrado),1359.0
+19:10,-33.0538,-71.4828,30,procesado (filtrado),1506.9
+19:10,-33.054,-71.4605,32,nube (filtrado),
+19:10,-33.0774,-71.5262,30,procesado (filtrado),220.4
+19:10,-33.0775,-71.5039,32,nube (filtrado),
+19:10,-33.0777,-71.4817,30,procesado (filtrado),1391.2
+19:10,-33.0778,-71.4594,32,nube (filtrado),
+19:10,-33.1013,-71.5251,30,procesado (filtrado),125.1
+19:10,-33.1014,-71.5028,30,procesado (filtrado),1941.6
+19:10,-33.1015,-71.4806,30,procesado (filtrado),2031.6
+19:10,-33.1017,-71.4583,32,nube (filtrado),
+19:10,-33.1251,-71.524,30,procesado (filtrado),333.8
+19:10,-33.1253,-71.5017,32,nube (filtrado),
+19:10,-33.1254,-71.4795,32,nube (filtrado),
+19:10,-33.1255,-71.4572,30,procesado (filtrado),182.6
+19:10,-33.149,-71.5229,30,procesado (filtrado),566.2
+19:10,-33.1491,-71.5006,30,procesado (filtrado),1372.8
+19:10,-33.1493,-71.4783,32,nube (filtrado),
+19:10,-33.1494,-71.4561,33,prob alta (filtrado),192.9
+19:20,-33.006,-71.5072,32,nube (filtrado),
+19:20,-33.0062,-71.485,30,procesado (filtrado),239.1
+19:20,-33.0297,-71.5283,30,procesado (filtrado),151.6
+19:20,-33.0299,-71.5061,32,nube (filtrado),
+19:20,-33.03,-71.4839,32,nube (filtrado),
+19:20,-33.0301,-71.4617,33,prob alta (filtrado),106.1
+19:20,-33.0536,-71.5273,30,procesado (filtrado),302.4
+19:20,-33.0537,-71.505,32,nube (filtrado),
+19:20,-33.0538,-71.4828,30,procesado (filtrado),1483.9
+19:20,-33.054,-71.4605,30,procesado (filtrado),584.3
+19:20,-33.0774,-71.5262,30,procesado (filtrado),264.8
+19:20,-33.0775,-71.5039,32,nube (filtrado),
+19:20,-33.0777,-71.4817,30,procesado (filtrado),1285.8
+19:20,-33.0778,-71.4594,32,nube (filtrado),
+19:20,-33.1013,-71.5251,33,prob alta (filtrado),299.2
+19:20,-33.1014,-71.5028,32,nube (filtrado),
+19:20,-33.1015,-71.4806,30,procesado (filtrado),1933.6
+19:20,-33.1017,-71.4583,32,nube (filtrado),
+19:20,-33.1251,-71.524,30,procesado (filtrado),367.5
+19:20,-33.1253,-71.5017,32,nube (filtrado),
+19:20,-33.1254,-71.4795,32,nube (filtrado),
+19:20,-33.1255,-71.4572,30,procesado (filtrado),144.6
+19:20,-33.149,-71.5229,30,procesado (filtrado),581.8
+19:20,-33.1491,-71.5006,30,procesado (filtrado),1086.7
+19:20,-33.1493,-71.4783,32,nube (filtrado),
+19:30,-33.006,-71.5072,30,procesado (filtrado),282.4
+19:30,-33.0062,-71.485,30,procesado (filtrado),230.9
+19:30,-33.0297,-71.5283,32,nube (filtrado),
+19:30,-33.0299,-71.5061,30,procesado (filtrado),1354.3
+19:30,-33.03,-71.4839,30,procesado (filtrado),1185.5
+19:30,-33.0301,-71.4617,30,procesado (filtrado),169.5
+19:30,-33.0536,-71.5273,32,nube (filtrado),
+19:30,-33.0537,-71.505,32,nube (filtrado),
+19:30,-33.0538,-71.4828,30,procesado (filtrado),1387.8
+19:30,-33.054,-71.4605,30,procesado (filtrado),677.6
+19:30,-33.0774,-71.5262,32,nube (filtrado),
+19:30,-33.0775,-71.5039,32,nube (filtrado),
+19:30,-33.0777,-71.4817,30,procesado (filtrado),1918.9
+19:30,-33.0778,-71.4594,32,nube (filtrado),
+19:30,-33.1013,-71.5251,33,prob alta (filtrado),270.5
+19:30,-33.1014,-71.5028,32,nube (filtrado),
+19:30,-33.1015,-71.4806,30,procesado (filtrado),1855.5
+19:30,-33.1017,-71.4583,33,prob alta (filtrado),644.4
+19:30,-33.1251,-71.524,30,procesado (filtrado),241.6
+19:30,-33.1253,-71.5017,32,nube (filtrado),
+19:30,-33.1254,-71.4795,32,nube (filtrado),
+19:30,-33.1255,-71.4572,32,nube (filtrado),
+19:30,-33.149,-71.5229,30,procesado (filtrado),527.8
+19:30,-33.1491,-71.5006,30,procesado (filtrado),985.1
+19:30,-33.1493,-71.4783,32,nube (filtrado),
+19:40,-33.006,-71.5072,32,nube (filtrado),
+19:40,-33.0062,-71.485,30,procesado (filtrado),416.2
+19:40,-33.0297,-71.5283,30,procesado (filtrado),131.6
+19:40,-33.0299,-71.5061,30,procesado (filtrado),1247.3
+19:40,-33.03,-71.4839,30,procesado (filtrado),1302.6
+19:40,-33.0301,-71.4617,30,procesado (filtrado),173.8
+19:40,-33.0536,-71.5273,32,nube (filtrado),
+19:40,-33.0537,-71.505,30,procesado (filtrado),1155.0
+19:40,-33.0538,-71.4828,30,procesado (filtrado),1909.3
+19:40,-33.054,-71.4605,30,procesado (filtrado),1051.2
+19:40,-33.0774,-71.5262,30,procesado (filtrado),185.6
+19:40,-33.0775,-71.5039,32,nube (filtrado),
+19:40,-33.0777,-71.4817,30,procesado (filtrado),1415.3
+19:40,-33.0778,-71.4594,32,nube (filtrado),
+19:40,-33.078,-71.4372,33,prob alta (filtrado),109.2
+19:40,-33.1013,-71.5251,30,procesado (filtrado),206.9
+19:40,-33.1014,-71.5028,32,nube (filtrado),
+19:40,-33.1015,-71.4806,30,procesado (filtrado),1406.3
+19:40,-33.1017,-71.4583,30,procesado (filtrado),728.1
+19:40,-33.1251,-71.524,30,procesado (filtrado),213.5
+19:40,-33.1253,-71.5017,32,nube (filtrado),
+19:40,-33.1254,-71.4795,32,nube (filtrado),
+19:40,-33.1255,-71.4572,30,procesado (filtrado),111.3
+19:40,-33.149,-71.5229,30,procesado (filtrado),387.9
+19:40,-33.1491,-71.5006,30,procesado (filtrado),832.5
+19:40,-33.1493,-71.4783,32,nube (filtrado),
+19:50,-33.006,-71.5072,30,procesado (filtrado),363.3
+19:50,-33.0062,-71.485,30,procesado (filtrado),359.5
+19:50,-33.0297,-71.5283,30,procesado (filtrado),116.5
+19:50,-33.0299,-71.5061,30,procesado (filtrado),1203.8
+19:50,-33.03,-71.4839,32,nube (filtrado),
+19:50,-33.0301,-71.4617,30,procesado (filtrado),153.5
+19:50,-33.0536,-71.5273,30,procesado (filtrado),257.3
+19:50,-33.0537,-71.505,30,procesado (filtrado),1135.4
+19:50,-33.0538,-71.4828,32,nube (filtrado),
+19:50,-33.054,-71.4605,32,nube (filtrado),
+19:50,-33.0774,-71.5262,30,procesado (filtrado),216.5
+19:50,-33.0775,-71.5039,32,nube (filtrado),
+19:50,-33.0777,-71.4817,30,procesado (filtrado),1309.4
+19:50,-33.0778,-71.4594,32,nube (filtrado),
+19:50,-33.078,-71.4372,30,procesado (filtrado),192.9
+19:50,-33.1013,-71.5251,30,procesado (filtrado),126.9
+19:50,-33.1014,-71.5028,32,nube (filtrado),
+19:50,-33.1015,-71.4806,30,procesado (filtrado),984.5
+19:50,-33.1017,-71.4583,30,procesado (filtrado),674.9
+19:50,-33.1251,-71.524,30,procesado (filtrado),183.7
+19:50,-33.1253,-71.5017,32,nube (filtrado),
+19:50,-33.1254,-71.4795,32,nube (filtrado),
+19:50,-33.149,-71.5229,30,procesado (filtrado),352.7
+19:50,-33.1491,-71.5006,30,procesado (filtrado),708.5
+19:50,-33.1493,-71.4783,32,nube (filtrado),
