@@ -40,7 +40,7 @@ Lo que **no** está listo: ningún dato de entrada del modelo. Los seis bloquean
 2. **Overpass por mirror** — solo si un mirror rehable aparece (overpass-api.de bloqueado por esta sesión, pero puede funcionar desde otro lugar).
 3. **GeoJSON de Nominatim** — solo geocoding, no sirve para grafo.
 
-**Recomendación:** Geofabrik. Es el único camino verificado.
+**Decisión (2026-12-06):** Geofabrik. Descargando `chile-latest.osm.pbf` (353 MB). BBox Nominatim + margen 1 km.
 
 ---
 
@@ -59,7 +59,7 @@ Lo que **no** está listo: ningún dato de entrada del modelo. Los seis bloquean
 2. **Isócronas a mano desde la cronología** — dibujar 4-5 isócronas en geojson.io desde la cronología del doc, marcadas como «aproximación». No requiere clave.
 3. **Perímetro de daño** — si existe en CONAF/ONEMI, usarlo como validación. Si no, el polígono de detección de FIRMS (contorno de puntos) como aproximación.
 
-**Recomendación:** Isócronas a mano (plan B). FIRMS si el equipo tiene tiempo de registrar la clave.
+**Decisión (2026-12-06):** FIRMS con clave MAP_KEY (registro gratuito). VIIRS para 2-3 feb 2024.
 
 ---
 
@@ -81,7 +81,7 @@ Lo que **no** está listo: ningún dato de entrada del modelo. Los seis bloquean
 2. **Edificios OSM × 3,5** (respaldo) — contar edificios en el polígono y multiplicar. Simple, sin clave, declarable como supuesto.
 3. **Censo 2017** — NO descargable (descartado).
 
-**Recomendación:** Censo 2024 vía JSON directo. Edificios × 3,5 como respaldo si no se puede mapear la geometría.
+**Decisión (2026-12-06):** Censo 2024 vía JSON directo. Edificios OSM × 3,5 como respaldo.
 
 ---
 
@@ -117,7 +117,7 @@ Lo que **no** está listo: ningún dato de entrada del modelo. Los seis bloquean
 1. **Supuestos declarados** (recomendado) — usar los valores del doc como supuestos, declararlos en la app.
 2. **Calibrar con las curvas publicadas** — si se consiguen los datos de Elejalde (privados), ajustar.
 
-**Recomendación:** Supuestos declarados.
+**Decisión (2026-12-06):** Supuestos declarados. Valores del doc como supuestos: 70% obedece, 15-50 min de distribución, auto/pie 30/70, % sale antes y % no sale a calibrar.
 
 ---
 
@@ -136,7 +136,7 @@ Lo que **no** está listo: ningún dato de entrada del modelo. Los seis bloquean
 1. **Calles de la prensa a ~17:00** (recomendado) — cerrar Monseñor Álvaro del Portillo y General Blanche a 17:00, perpendiculares a 17:00 o ~5-10 min después, sin orden temporal fiable. Declarar ±10 min de incertidumbre.
 2. **Informe de Sernageomin** — solicitarlo directamente (no verificado, puede tardar días).
 
-**Recomendación:** Calles de la prensa a ~17:00.
+**Decisión (2026-12-06):** Calles de la prensa a ~17:00 ±10 min. Monseñor Álvaro del Portillo → General Blanche (eje principal) + perpendiculares San Ramón, Antonio Valech, Francisco Bulnes Correa, Camino Otoñal.
 
 ---
 
@@ -165,7 +165,7 @@ Lo que **no** está listo: ningún dato de entrada del modelo. Los seis bloquean
 1. **Catastro Minvu/TECHO** — si es descargable, usar.
 2. **Declarar como límite principal** — 2.175 techos no representados.
 
-**Recomendación:** Declarar como límite. No bloquear.
+**Decisión (2026-12-06):** Declarar como límite principal. 2.175 techos no representados; declarar en la app y en la presentación.
 
 ---
 
