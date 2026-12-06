@@ -34,15 +34,31 @@ class _SimuladorRegistrado(Simulador):
         self._t0 = min(0.0, math.floor(min(salidas))) if salidas else 0.0
         self._total = sum(g.tamano for g in self._grupos) or 1.0
         self.serie = []
+        self.tiempos_tramo = {}
 
     def _registrar(self, t):
         ocupacion = {}
+        flujo = {}
         for pkg in self._paquetes:
             e = pkg.camino[0]
+            modo = self._grupos[pkg.grupo].modo
             ocupacion[e] = ocupacion.get(e, 0.0) + pkg.personas
+            clave = (e, modo)
+            transito = pkg.personas if pkg.listo > t else 0.0
+            cola = pkg.personas if pkg.listo <= t else 0.0
+            et, ec = flujo.get(clave, (0.0, 0.0))
+            flujo[clave] = (et + transito, ec + cola)
+            if clave not in self.tiempos_tramo:
+                self.tiempos_tramo[clave] = self._t(e, modo)
         evacuados = sum(g.at_destino for g in self._grupos)
         en_riesgo = sum(g.at_risk for g in self._grupos)
         en_camino = sum(ocupacion.values())
+        flujo_lista = []
+        for (e, modo), (et, ec) in flujo.items():
+            et_r, ec_r = round(et, 1), round(ec, 1)
+            if et_r + ec_r < 0.5:
+                continue
+            flujo_lista.append([e, modo, et_r, ec_r])
         self.serie.append({
             't': t,
             'evacuados': evacuados,
@@ -51,6 +67,7 @@ class _SimuladorRegistrado(Simulador):
             'pct_evacuado': 100.0 * evacuados / self._total,
             'pct_en_riesgo': 100.0 * en_riesgo / self._total,
             'ocupacion': {e: round(p, 1) for e, p in ocupacion.items() if p >= 0.5},
+            'flujo': flujo_lista,
         })
 
 
@@ -67,4 +84,8 @@ def simular_registrado(grafos, catalogo, cierres, parametros, semilla=None):
             raise RuntimeError('la serie no calza con los totales del simulador: '
                                'revisar src/visor/registro.py contra el bucle de simular')
     resultado['serie'] = serie
+    tiempos_tramo = {}
+    for (edge_id, modo), minutos in getattr(sim, 'tiempos_tramo', {}).items():
+        tiempos_tramo.setdefault(edge_id, {})[modo] = minutos
+    resultado['tiempos_tramo'] = tiempos_tramo
     return resultado
