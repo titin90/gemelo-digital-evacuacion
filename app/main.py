@@ -82,6 +82,11 @@ def cargar_caso(data_dir):
 
 
 @st.cache_resource(show_spinner=False)
+def cargar_llegada(raster_path):
+    return LlegadaFuego.cargar(raster_path)
+
+
+@st.cache_resource(show_spinner=False)
 def horas_llegada(raster_path, _gemelo, caso, distancia_m):
     return llegada_por_sector(_gemelo, LlegadaFuego.cargar(raster_path), distancia_m)
 
@@ -689,15 +694,18 @@ def main():
         tabla_sectores(resultado, gemelo)
 
     with tab_anim:
-        st.markdown(f'<p class="intro">Reproduce la evacuación con la alerta de las {escenario.hora_alerta}: '
-                    'avance de la amenaza, calles que se cierran, personas en cada calle y rutas que el '
-                    'sistema asigna a cada sector.</p>', unsafe_allow_html=True)
+        st.markdown(f'<p class="intro">Qué le pasa a cada residente con la alerta de las {escenario.hora_alerta}. '
+                    'Presiona <b>Ver el relato</b> para recorrer los momentos clave, o mueve la línea de tiempo.</p>',
+                    unsafe_allow_html=True)
         iso_path = REPO_ROOT / ISOCRONAS_CASO.get(escenario.caso, '')
         isocronas = (json.loads(iso_path.read_text(encoding='utf-8'))
                      if escenario.caso in ISOCRONAS_CASO and iso_path.exists() else {})
+        llegada = (cargar_llegada(str(raster_path))
+                   if raster_path is not None and raster_path.exists() else None)
         datos = datos_visor(gemelo, grafos, resultado, corrida['cierres'], isocronas, escenario.hora_alerta,
-                            titulo=f"{info['titulo']} · perfil {corrida['comportamiento']}", amenaza=info['amenaza'])
-        st.iframe(html_visor(datos), height=700)
+                            titulo=f"{info['titulo']} · alerta {escenario.hora_alerta}", amenaza=info['amenaza'],
+                            data_dir=data_dir, llegada=llegada)
+        st.iframe(html_visor(datos), height=720)
 
     with tab_rutas:
         st.markdown('<p class="intro">El sistema reparte a cada sector entre las rutas que conservan margen antes '

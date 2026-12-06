@@ -7,15 +7,20 @@ navegador o se embebe en Streamlit con `st.components.v1.html(html, height=...)`
 """
 import argparse
 import json
+import random
 from pathlib import Path
 
 from shapely import wkt
-from shapely.geometry import LineString, shape
+from shapely.geometry import LineString, Point, box, shape
+from shapely.ops import unary_union
+from shapely.prepared import prep
 
 from src.simulacion.tramos import parse_edge_id, par
 
 PLANTILLA = Path(__file__).with_name('plantilla.html')
 COLORES_SECTOR = ['#2563eb', '#7c3aed', '#0d9488', '#db2777', '#475569', '#0891b2']
+PERSONAS_POR_PUNTO = 10
+SUFIJO_CAMPAMENTO = '-campamento'
 
 
 def _minutos_desde(iso, hora_alerta):
@@ -77,7 +82,157 @@ class _Tramos:
         return None
 
 
-def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titulo='', amenaza='el fuego'):
+def _punto_en(poligono, rng):
+    minx, miny, maxx, maxy = poligono.bounds
+    pp = prep(poligono)
+    for _ in range(200):
+        x, y = rng.uniform(minx, maxx), rng.uniform(miny, maxy)
+        if pp.contains(Point(x, y)):
+            return y, x
+    c = poligono.representative_point()
+    return c.y, c.x
+
+
+def _puntos_grupo(sector, n, grafos, poblacion_nodos, rng):
+    """n puntos sobre los nodos del sector, repartidos según la población de cada nodo."""
+    G = grafos.get('pie') or next(iter(grafos.values()))
+    nodos = []
+    for nodo in sector.get('nodos', []):
+        p = poblacion_nodos.get(str(nodo), 0)
+        clave = nodo if nodo in G.nodes else (int(nodo) if str(nodo).isdigit() and int(nodo) in G.nodes else None)
+        if p > 0 and clave is not None:
+            nodos.append((float(G.nodes[clave]['y']), float(G.nodes[clave]['x']), p))
+    if not nodos:
+        poligono = wkt.loads(sector['polygon'])
+        return [_punto_en(poligono, rng) for _ in range(n)]
+    total = sum(p for *_, p in nodos)
+    puntos = []
+    for lat, lon, _ in rng.choices(nodos, weights=[p / total for *_, p in nodos], k=n):
+        # dispersión de ~25 m: la gente vive en la manzana, no en la esquina
+        puntos.append((lat + rng.uniform(-2.2e-4, 2.2e-4), lon + rng.uniform(-2.6e-4, 2.6e-4)))
+    return puntos
+
+
+def _puntos_campamento(sector, n, campamentos, rng):
+    poligono = wkt.loads(sector['polygon'])
+    zonas = [c.intersection(poligono) for c in campamentos if c.intersects(poligono)]
+    zonas = [z for z in zonas if not z.is_empty and z.area > 0]
+    if not zonas:
+        return [_punto_en(poligono, rng) for _ in range(n)]
+    elegidas = rng.choices(zonas, weights=[z.area for z in zonas], k=n)
+    return [_punto_en(z, rng) for z in elegidas]
+
+
+def _poblacion_en_puntos(gemelo, grafos, resultado, frentes_geom, poblacion_nodos, campamentos, t_llegada=None):
+    """Un punto cada PERSONAS_POR_PUNTO residentes, donde viven. Dentro de cada grupo los puntos
+    van ordenados por la hora en que los alcanza la amenaza (los primeros, primero)."""
+    rng = random.Random(42)
+    sectores = {s['id']: s for s in gemelo['sectores']}
+    balance = resultado.get('balance_por_sector') or {}
+    grupos, puntos = [], []
+    for gid, personas in balance.items():
+        padre = gid[:-len(SUFIJO_CAMPAMENTO)] if gid.endswith(SUFIJO_CAMPAMENTO) else gid
+        sector = sectores.get(padre)
+        n = round((personas or 0) / PERSONAS_POR_PUNTO)
+        if sector is None or n <= 0:
+            continue
+        es_campamento = gid != padre
+        pts = (_puntos_campamento(sector, n, campamentos, rng) if es_campamento
+               else _puntos_grupo(sector, n, grafos, poblacion_nodos, rng))
+
+        def llegada(p):
+            if t_llegada is not None:
+                t = t_llegada(Point(p[1], p[0]), 15)
+                return float('inf') if t is None else t
+            for t, geom in frentes_geom:
+                if geom.contains(Point(p[1], p[0])):
+                    return t
+            return float('inf')
+        pts.sort(key=lambda p: (llegada(p), rng.random()))
+        k = len(grupos)
+        grupos.append({'id': gid, 'sector': padre, 'campamento': es_campamento, 'n': len(pts),
+                       'total': round(personas)})
+        puntos.extend([round(lat, 5), round(lon, 5), k] for lat, lon in pts)
+    return grupos, puntos
+
+
+def _eventos(gemelo, cuadros, grupos, frentes_geom, cierre, amenaza, total, t_llegada=None, frentes_raw=()):
+    """Momentos clave para el relato: cada uno con minuto, título y texto."""
+    def casa_en(c):
+        return max(total - c['ev'] - c['ri'] - c['ca'], 0)
+
+    def cuadro_en(t):
+        return min(cuadros, key=lambda c: abs(c['t'] - t))
+
+    def miles(n):
+        return f"{n:,.0f}".replace(',', '.')
+
+    ev = []
+    viviendas = unary_union([wkt.loads(s['polygon']) for s in gemelo['sectores']])
+    lejanos = [(t, g) for t, g in frentes_raw if not g.intersects(viviendas)]
+    if lejanos and cuadros and lejanos[0][0] >= cuadros[0]['t']:
+        t, g = lejanos[0]
+        km = g.distance(viviendas) * 111
+        ev.append({'t': t, 'tipo': 'amenaza', 'titulo': f"{amenaza[0].upper() + amenaza[1:]} avanza hacia las viviendas",
+                   'texto': f"Está a {km:.1f} km de los sectores poblados. Nadie ha recibido aviso todavía.".replace('.', ',', 1)})
+    previos = [c for c in cuadros if c['t'] < 0 and c['ca'] > 0]
+    if previos:
+        c = previos[0]
+        ev.append({'t': c['t'], 'tipo': 'previo', 'titulo': 'Sin alerta, algunos vecinos salen por su cuenta',
+                   'texto': f"Ven {amenaza} acercarse y se van antes del aviso oficial. "
+                            f"{miles(casa_en(c))} personas siguen en sus casas."})
+    cortos = [s['nombre'].split('·')[0].strip() for s in gemelo['sectores']]
+    llegadas = {}
+    for s, corto in zip(gemelo['sectores'], cortos):
+        poligono = wkt.loads(s['polygon'])
+        if t_llegada is not None:
+            t = t_llegada(poligono, 0)
+        else:
+            t = next((t for t, g in frentes_geom if g.intersects(poligono)), None)
+        if t is None or not cuadros or t > cuadros[-1]['t']:
+            continue
+        nombre = corto if cortos.count(corto) == 1 else f"{corto} ({s['nombre'].split('salida por')[-1].strip()})"
+        llegadas.setdefault(round(t), []).append((s, nombre))
+    for t, lista in sorted(llegadas.items()):
+        c = cuadro_en(t)
+        ids = {s['id'] for s, _ in lista}
+        n_casa = sum(max(g['total'] - sum(c['sg'][k]), 0) for k, g in enumerate(grupos) if g['sector'] in ids)
+        nombres = [n for _, n in lista]
+        lugar = (f"al sector {nombres[0]}" if len(nombres) == 1
+                 else f"a los sectores {', '.join(nombres[:-1])} y {nombres[-1]}")
+        ev.append({'t': t, 'tipo': 'amenaza', 'sectores': sorted(ids),
+                   'titulo': f"{amenaza[0].upper() + amenaza[1:]} llega {lugar}",
+                   'texto': f"{miles(n_casa)} de sus residentes todavía están en sus casas."})
+    c0 = cuadro_en(0)
+    ev.append({'t': 0, 'tipo': 'alerta', 'titulo': 'Se emite la alerta SAE',
+               'texto': f"{miles(casa_en(c0))} personas aún en sus casas"
+                        + (f" y {miles(c0['ri'])} ya alcanzadas por {amenaza}." if c0['ri'] >= 5 else ".")})
+    if cierre:
+        t = min(cierre.values())
+        ev.append({'t': t, 'tipo': 'cierre', 'titulo': f"{amenaza[0].upper() + amenaza[1:]} corta las primeras calles del área",
+                   'texto': 'Las calles cortadas obligan a buscar otro camino; algunas rutas quedan aisladas.'})
+    if cuadros:
+        pico = max(cuadros, key=lambda c: c['ca'])
+        if pico['ca'] > 0:
+            ev.append({'t': pico['t'], 'tipo': 'pico', 'titulo': 'Máximo de personas en la calle',
+                       'texto': f"{miles(pico['ca'])} personas evacuando al mismo tiempo: se forman colas."})
+        fin = cuadros[-1]
+        # el resultado se fija cuando las cifras dejan de cambiar
+        t_fin = next((c['t'] for c in cuadros if c['ev'] == fin['ev'] and c['ri'] == fin['ri']
+                      and c['ca'] == fin['ca']), fin['t'])
+        camp = sum(fin['sg'][k][1] for k, g in enumerate(grupos) if g['campamento'])
+        texto = f"{miles(fin['ev'])} personas a salvo y {miles(fin['ri'])} en riesgo"
+        texto += f" ({miles(camp)} de ellas en campamentos)." if camp else "."
+        casa = casa_en(fin)
+        if casa >= 5:
+            texto += f" {miles(casa)} nunca salieron de sus casas."
+        ev.append({'t': t_fin, 'tipo': 'final', 'titulo': 'Resultado de la evacuación', 'texto': texto})
+    ev.sort(key=lambda e: e['t'])
+    return ev
+
+
+def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titulo='', amenaza='el fuego',
+                data_dir=None, llegada=None):
     """Todo lo que la página necesita, en un dict serializable."""
     tramos = _Tramos(grafos)
 
@@ -134,22 +289,75 @@ def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titu
                  'lat': d['lat'], 'lon': d['lon'], 'cap': d.get('capacidad')}
                 for d in gemelo['destinos']]
 
-    frentes = []
+    frentes, frentes_geom = [], []
     for f in sorted(isocronas.get('features', []), key=lambda f: f['properties']['hora']):
-        frentes.append({'t': round(_minutos_desde(f['properties']['hora'], hora_alerta), 1),
-                        'hora': f['properties']['hora'][11:16],
-                        'geom': shape(f['geometry']).simplify(0.0001).__geo_interface__})
+        t_f = round(_minutos_desde(f['properties']['hora'], hora_alerta), 1)
+        geom = shape(f['geometry'])
+        frentes_geom.append((t_f, prep(geom)))
+        frentes.append({'t': t_f, 'hora': f['properties']['hora'][11:16],
+                        'geom': geom.simplify(0.0001).__geo_interface__})
 
     # con campamentos (A5) el resultado trae más personas que los sectores del gemelo
     total = round(sum((resultado.get('balance_por_sector') or {}).values())) or \
         sum(s['poblacion'] for s in gemelo['sectores'])
+    poblacion_nodos, campamentos = {}, []
+    if data_dir is not None:
+        d = Path(data_dir)
+        if (d / 'poblacion_nodos.json').exists():
+            poblacion_nodos = json.loads((d / 'poblacion_nodos.json').read_text(encoding='utf-8'))
+        if (d / 'campamentos_por_sector.json').exists():
+            ruta = Path(json.loads((d / 'campamentos_por_sector.json').read_text(encoding='utf-8')).get('campamentos', ''))
+            if ruta.is_file():
+                campamentos = [shape(f['geometry']).buffer(0)
+                               for f in json.loads(ruta.read_text(encoding='utf-8'))['features']]
+    t_llegada = None
+    if llegada is not None:
+        def t_llegada(geom, radio_m):
+            hora, _ = llegada.minima_cerca(geom, radio_m)
+            return None if hora is None else round(_minutos_desde(hora.isoformat(), hora_alerta), 1)
+    grupos, puntos = _poblacion_en_puntos(gemelo, grafos, resultado, frentes_geom, poblacion_nodos,
+                                          campamentos, t_llegada)
+    for c, f in zip(cuadros, resultado.get('serie', [])):
+        por = f.get('sectores', {})
+        c['sg'] = [[round(v) for v in por.get(g['id'], [0, 0, 0])] for g in grupos]
+    # minutos previos sin movimiento: la amenaza ya avanza y corta calles antes de que alguien salga
+    if cuadros:
+        antes = [t for t in [*cierre.values(), *(f['t'] for f in frentes)] if t < cuadros[0]['t']]
+        if antes:
+            inicio = max(-60, int(min(antes)) - 3)
+            vacios = [{'t': float(t), 'ev': 0, 'ri': 0, 'ca': 0, 'oc': {}, 'fl': [],
+                       'sg': [[0, 0, 0] for _ in grupos]} for t in range(inicio, int(cuadros[0]['t']))]
+            cuadros = vacios + cuadros
+    viviendas = unary_union([wkt.loads(s['polygon']) for s in gemelo['sectores']]).buffer(0.003)
+    cierre_area = {i: t for i, t in cierre.items()
+                   if any(viviendas.contains(Point(lon, lat)) for lat, lon in tramos.geoms[i])}
+    frentes_raw = [(f['t'], shape(f['geom'])) for f in frentes]
+    eventos = _eventos(gemelo, cuadros, grupos, frentes_geom, cierre_area, amenaza, total, t_llegada, frentes_raw)
+    # sin cola muerta: la línea de tiempo termina poco después de que las cifras dejan de cambiar
+    if eventos and cuadros:
+        t_fin = max(e['t'] for e in eventos) + 12
+        cuadros = [c for c in cuadros if c['t'] <= t_fin]
+
     b = gemelo['bbox']
+    # vista cercana: sectores y puntos de encuentro (el bbox del gemelo incluye toda la red vial)
+    cerca = unary_union([wkt.loads(s['polygon']) for s in gemelo['sectores']]
+                        + [Point(d['lon'], d['lat']) for d in gemelo['destinos'] if d.get('tipo') != 'sumidero'])
+    cx0, cy0, cx1, cy1 = cerca.buffer(0.002).bounds
+    # la vista incluye el avance de la amenaza hasta la alerta, para ver cómo se acerca
+    zona = box(b['lon_min'], b['lat_min'], b['lon_max'], b['lat_max'])
+    previos = [g for t, g in frentes_raw if t <= 0]
+    if previos:
+        # recortada a ~2 km: el frente completo deja los sectores diminutos
+        zona = unary_union([zona, *previos]).intersection(zona.buffer(0.02))
+    x0, y0, x1, y1 = zona.bounds
     return {
+        'vista': [[y0, x0], [y1, x1]], 'cerca': [[cy0, cx0], [cy1, cx1]],
         'titulo': titulo, 'alerta': hora_alerta, 'total': total, 'amenaza': amenaza,
         'bbox': [[b['lat_min'], b['lon_min']], [b['lat_max'], b['lon_max']]],
         'tramos': tramos.geoms, 'cierre': {str(k): round(v, 1) for k, v in cierre.items()},
         'cuadros': cuadros, 'rutas': rutas, 'plan': plan, 'tt': tt,
         'sectores': sectores, 'destinos': destinos, 'frentes': frentes,
+        'grupos': grupos, 'puntos': puntos, 'personas_por_punto': PERSONAS_POR_PUNTO, 'eventos': eventos,
     }
 
 
