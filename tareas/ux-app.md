@@ -76,7 +76,7 @@ fig_a, fig_b = figuras_lado_a_lado(comp)  # mismos ejes
 
 ## Mapa animado (`src/visor/`)
 
-`python -m src.visor.mapa --alerta 18:00 --salida data/visor_vina_2024.html` simula y genera una página autónoma con slider y ▶: frente del fuego, calles cerradas, personas en cada tramo, rutas asignadas por sector y contadores. Para la app: `st.components.v1.html(html_visor(datos), height=720)`.
+`python -m src.visor.mapa --alerta 18:00 --salida data/visor_vina_2024.html` simula y genera una página autónoma con slider y ▶: frente del fuego, calles cerradas, personas en cada tramo, rutas asignadas por sector y contadores. Ya está en la app, pestaña «Simulación animada».
 
 `src/visor/registro.py` registra el estado por minuto observando `_paquetes` del simulador, sin tocar `simulador.py`. Si el bucle de `simular` cambia y la serie deja de calzar con los totales, falla con un error. Si A prefiere, el simulador puede entregar la serie directamente y este archivo sobra.
 
@@ -93,5 +93,5 @@ Con la población real (11.676 personas), la convergencia de A0 y los cierres de
 
 Decisión: los cierres salen de las isócronas (A2). GOES (`data/cierres_goes_vina_2024.json`) queda como contraste: su píxel de ~2 km cierra casi todo el cerro de golpe a las 18:20.
 
-- **La convergencia descarta todas las rutas con datos reales** desde el minuto 0 con alerta a las 18:00: los 4 sectores quedan en decisión humana todo el tiempo. El margen se mide para el último en salir (~55 min después de la alerta) y el fuego corta las rutas a los ~57 min, porque el cerro mismo se quema. Propuesta: si ninguna ruta pasa el umbral, asignar igual la de mayor margen y marcar el sector para decisión humana, en vez de no asignar. O medir el margen para el percentil 90 de la salida.
+- **Resuelto:** la convergencia descartaba todas las rutas con datos reales y dejaba los sectores sin plan. Ahora, si ningún conjunto pasa el umbral, el sector queda en decisión humana pero con la ruta de mayor margen asignada (M7). Riesgo sin / con convergencia: 17:40 19 % → 6 %, 18:00 37 % → 25 %, 18:15 54 % → 45 %, 18:37 72 % → 71 %.
 - Una corrida tarda hasta 3 s con las isócronas: el barrido completo (13 horas) ronda 25 s; conviene cachearlo.

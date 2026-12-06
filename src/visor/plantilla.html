@@ -85,6 +85,14 @@ const hora = t => { const m = Math.round(ah * 60 + am + t); return String(Math.f
 const map = L.map('mapa', { preferCanvas: true, zoomControl: true });
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19, opacity: .55 }).addTo(map);
 map.fitBounds(D.bbox, { padding: [20, 20] });
+// En una pestaña oculta (Streamlit) el mapa nace con tamaño 0: se reencuadra al hacerse visible
+let encuadrado = false;
+new ResizeObserver(() => {
+  const el = document.getElementById('mapa');
+  if (!el.clientWidth || !el.clientHeight) return;
+  map.invalidateSize();
+  if (!encuadrado) { map.fitBounds(D.bbox, { padding: [20, 20] }); encuadrado = true; }
+}).observe(document.getElementById('mapa'));
 const lienzo = L.canvas({ padding: .5 });
 
 document.getElementById('titulo').textContent = D.titulo;
