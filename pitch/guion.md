@@ -36,7 +36,7 @@ Usamos gemelos digitales para ensayar evacuaciones de catástrofes / antes de qu
 *Evacuación minuto a minuto → Lado a lado → Ver el relato.*
 
 Esta es una de esas zonas: El Olivar/
-Ruteo considera a todos sus vecinos: / quiénes siguen en casa, / quiénes salen y por dónde, / y quiénes van quedando sin salida mientras avanza el fuego. //
+Ruteo simula a cada vecino: / quiénes siguen en casa, / quiénes salen y por dónde, / y quiénes van quedando sin salida mientras avanza el fuego. //
 Reconstruimos el mismo incendio, dos veces. / A la izquierda, lo que pasó: la alerta a las 18:37 y cada uno por su cuenta. / A la derecha, la alerta a las 17:40 con las rutas de Ruteo.
 
 *Relato: el fuego avanza hacia las viviendas.*
