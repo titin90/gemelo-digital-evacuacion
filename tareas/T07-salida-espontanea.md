@@ -22,7 +22,7 @@ Mientras no existan los nodos con población (tarea futura), el punto de cada se
 - Agrega a `DEFAULT_PARAMS`: `'llegada_fuego_sector': None` con el comentario `# {sector: minutos desde la alerta en que el fuego queda a la distancia de salida; None = sin datos}`.
 - En `_inicializar_grupos`, para el grupo «sale antes de la alerta» (`pre`):
   - Si `p['llegada_fuego_sector']` es `None` (no hay datos de llegada): conserva el comportamiento actual (`-rng.uniform(5, 30)`).
-  - Si es un dict y el valor del sector es un número **menor que 0** (el fuego llegó a la distancia antes de la alerta): `tiempo_salida` = ese valor; el grupo se coloca con `_colocar_pre_alerta` como hoy.
+  - Si es un dict y el valor del sector es un número **menor que 0** (el fuego llegó a la distancia antes de la alerta): `tiempo_salida` = ese valor; el grupo sale en ese minuto: desde A0c el simulador arranca antes de la alerta y lo simula desde su salida.
   - Si es un dict y el valor del sector es `None`, falta o es ≥ 0: no se crea el grupo `pre`. Esa población se suma a `post` y sale con la curva de salida.
 - Agrega al resultado de `simular` la clave `'salida_previa'`: `'distancia_al_fuego'` si se usó el dict y `'aleatoria'` si no.
 - No cambies nada más.

@@ -12,14 +12,17 @@ Implementa la convergencia de rutas y hace que la amenaza entre de verdad en la 
 
 | # | Tarea | Instrucciones | Depende de | Estado |
 | --- | --- | --- | --- | --- |
-| A0 | **Convergencia de rutas**: margen por ruta, descarte, plan sin cruces, histéresis, decisión humana; mapa de convergencia | [A0](A0-convergencia.md) | — | Pendiente |
+| A0a | Módulos puros: ids de tramo (`tramos.py`), margen, reparto y plan del cerro (`convergencia.py`) | [A0, parte A0a](A0-convergencia.md) | — | Pendiente |
+| A0c | Modelo de flujo: paquetes con tiempo de viaje, capacidad compartida entre grupos, reruteo, obediencia solo con la alerta, marca de cola desbordada | [A0, parte A0c](A0-convergencia.md) | A0a | Pendiente |
+| A0b | Convergencia y reparto dentro del simulador; escenario; mapa de convergencia en la app | [A0, parte A0b](A0-convergencia.md) | A0a, A0c | Pendiente |
 | A1 | Cierres en la app, ambos sentidos, adelantar/atrasar, confianza mínima; barrido real del reloj de decisión | [T03](T03-cierres-y-reloj.md) + A1b (abajo) | A0 | Pendiente |
 | A2 | Isócronas → raster de llegada de 10 m → cierres por tramo | [T06](T06-isocronas-a-cierres.md) | A0 (orden) | Pendiente |
 | A3 | Salida antes de la alerta cuando el fuego queda a 1 km | [T07](T07-salida-espontanea.md) | A1, A2 | Pendiente |
 | A4 | Aviso fijo de campamentos junto al riesgo total | [T04](T04-aviso-campamentos.md) | A1 | Pendiente |
 | A5 | Comportamiento por sector y campamentos como subsectores | A5 (abajo) | A4 | Pendiente |
+| A6 *(opcional)* | Spillback: capacidad de almacenamiento por tramo, entrada condicionada a espacio, espera en el origen y regla anti-bloqueo (estilo MATSim). Se decide con la marca de cola desbordada y la población real | Por escribir | A0, integración I-1 | Opcional |
 
-A0 va primero: es el núcleo del producto y A1 usa sus ids de tramo (`src/simulacion/tramos.py`). Después, A1 y A2 no comparten archivos y se pueden hacer en cualquier orden.
+A0 va primero, en el orden A0a → A0c → A0b: es el núcleo del producto (modelo en [docs/modelo-matematico.md](../docs/modelo-matematico.md)) y A1 usa sus ids de tramo (`src/simulacion/tramos.py`). A6 es una mejora opcional, después de tener el modelo base funcionando. Después, A1 y A2 no comparten archivos y se pueden hacer en cualquier orden.
 
 ## A1b · Datos por caso en la app (junto con A1)
 

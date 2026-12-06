@@ -16,7 +16,7 @@ Lo que se pide:
 ## Archivos
 
 - Crear: `src/amenaza/cierres.py`, `tests/test_cierres.py`
-- Modificar: `src/simulacion/simulador.py`, `app/main.py`
+- Modificar: `app/main.py` (el simulador ya cierra por pares desde A0c)
 
 ## Qué hacer
 
@@ -41,10 +41,7 @@ CASO_A_ARCHIVO = {
 
 ### 2. `src/simulacion/simulador.py`
 
-- Importa `par` de `src/simulacion/tramos.py` (lo crea A0, que va antes). No dupliques esa función.
-- En `Simulador.simular`, el conjunto de cerrados pasa a ser de pares: `cerrados = {par(edge) for edge, closes_at in self.cierres if closes_at <= t}`.
-- Reemplaza **todas** las comprobaciones `e in cerrados` / `edge in cerrados` (hay en `_ruta_abierta_mas_cercana` y en `_mover_grupo`) por `par(e) in cerrados`. Búscalas con `grep -n "in cerrados" src/simulacion/simulador.py` y revisa que no quede ninguna sin cambiar.
-- No cambies nada más del simulador. En particular, no toques la convergencia de A0: ya usa los cierres por pares.
+- **Ya hecho en A0c:** el simulador pregunta por cierres solo con `Simulador._cerrado(edge, t)`, que usa `par` y cierra ambos sentidos. No modifiques el simulador en esta tarea; solo verifica con el test de abajo que un cierre escrito en un sentido cierra el otro.
 
 ### 3. `app/main.py`
 
@@ -70,12 +67,12 @@ CASO_A_ARCHIVO = {
 2. `preparar_cierres` con números: `closes_at=30` y `adelantar_minutos=5` da `25`.
 3. `confianza_minima=0.6` descarta un cierre con `confidence=0.4` y conserva uno sin `confidence`.
 4. El contrato original no cambia después de `preparar_cierres`.
-5. Con el grafo y el catálogo de `tests/test_simulacion.py` (`_grafo_pequeno`, `_catalogo_pequeno`, `_parametros`): un cierre sobre el sentido **inverso** `'destino-sector-0'` con `closes_at=0` deja a la ruta `r_auto` (tramo `sector-destino-0`) como cerrada. Comprueba que nadie del grupo que obedece llega por `r_auto`, por ejemplo que el resultado difiere del de la corrida sin cierres, o que `_ruta_abierta_mas_cercana` no devuelve `r_auto`.
+5. Con el grafo y el catálogo de `tests/test_simulacion.py` (`_grafo_pequeno`, `_catalogo_pequeno`, `_parametros`): un cierre sobre el sentido **inverso** `'destino-sector-0'` con `closes_at=0` deja a la ruta `r_auto` (tramo `sector-destino-0`) como cerrada. Con `'convergencia': {'activa': False}`, nadie llega a destino por `r_auto`: todos los grupos de auto que obedecen terminan en riesgo o rerutados, y el resultado difiere del de la corrida sin cierres.
 6. `ruta_cierres('incendio_2024', 'data')` termina en `cierres_vina_2024.json`; `ruta_cierres('otro')` es `None`.
 
 ## Criterios de aceptación
 
-- [ ] `grep -n "in cerrados" src/simulacion/simulador.py`: todas las líneas usan `par(...)`.
+- [ ] `git diff --stat`: no toca `src/simulacion/simulador.py`.
 - [ ] `app/main.py` ya no llama a `simular` con `[]` como cierres.
 - [ ] El reloj de decisión usa resultados del barrido, no un valor repetido.
 - [ ] La app sigue funcionando sin archivo de cierres (muestra el aviso y corre).
