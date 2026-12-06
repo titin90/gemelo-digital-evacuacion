@@ -74,7 +74,7 @@ def _ruta_desde_path(G, path):
 
 def _filtrar_solo_pie(G):
     # las vías solo peatonales no son transitables por autos
-    H = nx.Graph()
+    H = G.__class__()
     for n, d in G.nodes(data=True):
         H.add_node(n, **d)
     for u, v, d in G.edges(data=True):
@@ -191,6 +191,7 @@ def _ruta_json(ruta, sector, destino, tipo, modo, origen_pt, destino_pt):
             'largo_m': round(d.get('length', 0.0), 2),
             'tiempo_s': round(d.get('time', 0.0), 2),
             'capacidad': d.get('capacity', 0),
+            'key': d.get('key', 0),
         })
     lat_o, lon_o = origen_pt
     lat_d, lon_d = destino_pt

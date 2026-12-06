@@ -156,6 +156,9 @@ def _edge_data(grafo, edge_id):
     u, v, key = _parse_edge_id(edge_id)
     if u is None or v is None:
         return None
+    if not grafo.is_multigraph():
+        # en un DiGraph la clave no aplica: se ignora
+        return grafo.get_edge_data(u, v)
     if key is not None:
         return grafo.get_edge_data(u, v, key)
     all_data = grafo.get_edge_data(u, v)
@@ -207,6 +210,10 @@ def _tramos_de(grafo, ruta):
                 continue
             data = grafo.get_edge_data(desde, hasta)
             if data is None:
+                continue
+            if not grafo.is_multigraph():
+                key = t.get('key', data.get('key', 0))
+                tramos.append(f'{desde}-{hasta}-{key}')
                 continue
             if isinstance(data, dict) and data and all(isinstance(k, int) for k in data):
                 best = min(data.items(), key=lambda kv: kv[1].get('time', float('inf')))

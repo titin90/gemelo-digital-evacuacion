@@ -2,16 +2,15 @@
 import json
 from pathlib import Path
 
-import networkx as nx
-import osmnx as ox
+from src.gemelo.grafo import cargar_grafo
 
 
 def cargar_gemelo(data_dir='data'):
     data_dir = Path(data_dir)
     with open(data_dir / 'gemelo.json') as f:
         gemelo = json.load(f)
-    G_autos = ox.load_graphml(data_dir / 'grafo_autos.graphml')
-    G_pie = ox.load_graphml(data_dir / 'grafo_a_pie.graphml')
+    G_autos = cargar_grafo(data_dir / 'grafo_autos.graphml', 'autos')
+    G_pie = cargar_grafo(data_dir / 'grafo_a_pie.graphml', 'a_pie')
     return gemelo, G_autos, G_pie
 
 

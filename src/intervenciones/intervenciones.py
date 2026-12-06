@@ -89,6 +89,9 @@ def _parse_edge_id(edge_id):
 
 
 def _edge_data(grafo, u, v, key):
+    if not grafo.is_multigraph():
+        # en un DiGraph la clave no aplica: se ignora
+        return grafo.get_edge_data(u, v)
     if key is not None:
         return grafo.get_edge_data(u, v, key)
     all_data = grafo.get_edge_data(u, v)

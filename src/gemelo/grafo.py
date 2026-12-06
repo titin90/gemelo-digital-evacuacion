@@ -34,18 +34,31 @@ POBLACION_SECTOR = 300
 CAPACIDAD_DESTINO = 1000
 
 
-def _simplificar(G):
-    # el grafo es un MultiDiGraph; conserva la arista más rápida por par (u, v)
-    H = nx.Graph()
+def _simplificar(G, modo):
+    """Devuelve un nx.DiGraph: copia todos los nodos y conserva, por par dirigido
+    (u, v), solo la arista paralela con menor time (atributo key = clave original
+    en el MultiDiGraph). En 'a_pie', las aristas sin su inversa se completan con
+    una copia de los mismos atributos y reverso=True. En 'autos' no se agregan
+    inversas: solo existen los sentidos que trae OSM.
+    """
+    H = nx.DiGraph()
     for n, d in G.nodes(data=True):
         H.add_node(n, **d)
-    for u, v, d in G.edges(data=True):
-        if H.has_edge(u, v):
-            existing = H[u][v]
-            if d.get('time', float('inf')) < existing.get('time', float('inf')):
-                H[u][v].update(d)
-        else:
-            H.add_edge(u, v, **d)
+    mejores = {}
+    for u, v, k, d in G.edges(keys=True, data=True):
+        prev = mejores.get((u, v))
+        if prev is None or d.get('time', float('inf')) < prev[0].get('time', float('inf')):
+            mejores[(u, v)] = (d, k)
+    for (u, v), (d, k) in mejores.items():
+        attrs = dict(d)
+        attrs['key'] = k
+        H.add_edge(u, v, **attrs)
+    if modo == 'a_pie':
+        inversas = [(u, v) for u, v in list(H.edges()) if not H.has_edge(v, u)]
+        for u, v in inversas:
+            attrs = dict(H[u][v])
+            attrs['reverso'] = True
+            H.add_edge(v, u, **attrs)
     return H
 
 
@@ -55,16 +68,13 @@ def tipo_highway(valor):
     return valor or '?'
 
 
-def cargar_grafo(path, modo):
-    """Carga el grafo y añade atributos de tiempo, capacidad y tipo a cada arista.
+def preparar_grafo(G, modo):
+    """Añade lat/lon, tipo, tiempo y capacidad a cada arista de un MultiDiGraph ya
+    cargado y devuelve el DiGraph simplificado (ver _simplificar).
 
     modo: 'autos' o 'a_pie'. En 'autos' las vías solo peatonales se marcan
     con pedestrian_only=True (no son transitables por autos).
     """
-    G = ox.load_graphml(str(path))
-    if G.number_of_nodes() == 0:
-        raise ValueError(f'grafo vacío: {path}')
-
     for n, d in G.nodes(data=True):
         d['lat'] = d['y']
         d['lon'] = d['x']
@@ -92,7 +102,20 @@ def cargar_grafo(path, modo):
         d['speed_kmh'] = speed
         d['time'] = length / (speed / 3.6)
         d['capacity'] = capacity
-    return _simplificar(G)
+    return _simplificar(G, modo)
+
+
+def cargar_grafo(path, modo):
+    """Carga el grafo desde path (GraphML de OSMnx) y devuelve el DiGraph
+    simplificado con atributos de tiempo, capacidad y tipo.
+
+    modo: 'autos' o 'a_pie'. En 'autos' las vías solo peatonales se marcan
+    con pedestrian_only=True (no son transitables por autos).
+    """
+    G = ox.load_graphml(str(path))
+    if G.number_of_nodes() == 0:
+        raise ValueError(f'grafo vacío: {path}')
+    return preparar_grafo(G, modo)
 
 
 def definir_sectores():
