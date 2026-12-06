@@ -820,14 +820,16 @@ def main():
                                          format_func=RUTAS_VISOR.get, key=f'{escenario_nombre}_{clave}_rutas')
             return hora, rutas
 
-        def visor(hora, rutas, compacto=False):
+        def visor(hora, rutas, compacto=False, lado='uno'):
             datos = datos_visor(gemelo, grafos, resultado_de(hora, rutas), corrida['cierres'], isocronas, hora,
                                 titulo=(f"Alerta {hora} · {RUTAS_VISOR[rutas].lower()}" if compacto else
                                         f"{info['titulo']} · alerta {hora} · {RUTAS_VISOR[rutas].lower()}"),
                                 amenaza=info['amenaza'], data_dir=data_dir, llegada=llegada, aluvion=aluvion_visor)
             if compacto:
                 datos.update(compacto=True, sync=f'{escenario_nombre}-lado-a-lado')
-            st.iframe(html_visor(datos), height=650 if compacto else 720)
+            # el alto real lo fija estilo.css (.st-key-visor-*): llena la ventana
+            with st.container(key=f"visor-{'compacto' if compacto else 'completo'}-{lado}"):
+                st.iframe(html_visor(datos), height=650 if compacto else 720)
 
         vista = st.segmented_control("Vista", ['Un mapa', 'Lado a lado'], default='Un mapa', required=True,
                                      key='vista_visor', label_visibility='collapsed')
@@ -841,9 +843,9 @@ def main():
             with der:
                 b = control('der', hora_mejor or hora_real, 'sistema')
             with izq:
-                visor(*a, compacto=True)
+                visor(*a, compacto=True, lado='izq')
             with der:
-                visor(*b, compacto=True)
+                visor(*b, compacto=True, lado='der')
 
     with tab_rutas:
         st.markdown('<p class="intro">El sistema reparte a cada sector entre las rutas que conservan margen antes '

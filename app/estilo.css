@@ -8,7 +8,12 @@
 html, body, .stApp, .stMarkdown, p, label, button, input, select, textarea {
   font-family: 'IBM Plex Sans', system-ui, sans-serif;
 }
-.block-container { padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1320px; }
+.block-container { padding-top: 2.2rem; padding-bottom: 3rem; max-width: none; padding-left: 2rem; padding-right: 2rem; }
+/* Visor: el mapa llena el alto de la ventana (mínimo 600 px) */
+[class*="st-key-visor-completo"], [class*="st-key-visor-completo"] [data-testid="stElementContainer"],
+[class*="st-key-visor-completo"] iframe[data-testid="stIFrame"] { height: max(600px, calc(100vh - 90px)) !important; }
+[class*="st-key-visor-compacto"], [class*="st-key-visor-compacto"] [data-testid="stElementContainer"],
+[class*="st-key-visor-compacto"] iframe[data-testid="stIFrame"] { height: max(560px, calc(100vh - 150px)) !important; }
 header[data-testid="stHeader"] { background: transparent; }
 
 /* Barra lateral */
