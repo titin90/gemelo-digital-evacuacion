@@ -16,8 +16,8 @@ Consigue los insumos que el código de los otros flujos va a usar (perímetro e 
 | --- | --- | --- | --- |
 | C1 | Perímetro e isócronas 2024; preguntar por los datos GOES | — | Borrador hecho: falta revisión a mano, H8 y validar con A2 |
 | C2 | Documentación al día (tabla de supuestos en `producto.md`) | — | Hecho |
-| C3 | Aluvión: insumos, cierres escalonados, escenario | Código: —. Datos: B1 y B3 en `main` | Código, tests y escenario hechos; faltan los insumos a mano y los datos (I-3) |
-| C4 | Campamentos: insumos y módulo de población por sector | Código: —. Datos: B2 y B3 | Pendiente |
+| C3 | Aluvión: insumos, cierres escalonados, escenario | Código: —. Datos: B1 y B3 en `main` | Código, tests y escenario hechos; insumos en borrador (revisar la boca); faltan los datos (I-3) |
+| C4 | Campamentos: insumos y módulo de población por sector | Código: —. Datos: B2 y B3 | Catastro de Minvu descargado, módulo y tests hechos; faltan las huellas (B3) para 14 campamentos sin hogares y los sectores reales (B2) |
 
 C1 conviene hacerlo primero: A2 queda programado con datos sintéticos y espera estas isócronas para la corrida real.
 
@@ -48,14 +48,16 @@ Punto 6 (P6-M1, P6-M2, P6-M3 y P6-S1 a P6-S5).
                     'Antonio Valech', 'Francisco Bulnes Correa', 'Camino Otoñal',
                     'Avenida La Plaza']
    def cierres_aluvion(grafo, trayectoria, hora_boca, velocidad_ms=3.0,
-                       buffer_cauce_m=50, calles=CALLES_PRENSA, cauce=None) -> list[dict]
+                       buffer_cauce_m=50, calles=CALLES_PRENSA, cauce=None,
+                       max_dist_prensa_m=300) -> list[dict]
    ```
-   - Se cierra un tramo si su `name` coincide con alguna calle de la lista (compara sin tildes ni mayúsculas, y aceptando `Av.`/`Avenida`) o si está a menos de `buffer_cauce_m` del cauce. El cauce es `cauce` si viene; si no, la trayectoria (P6-M3).
+   - Se cierra un tramo si su `name` coincide con alguna calle de la lista (compara sin tildes ni mayúsculas, y aceptando `Av.`/`Avenida`) y está a `max_dist_prensa_m` o menos de la trayectoria, o si está a menos de `buffer_cauce_m` del cauce o de la trayectoria. El cauce es Quebrada Honda en OSM, natural y canalizado (`insumos/cauce_aluvion.geojson`, de `scripts/aluvion_borrador.py`) (P6-M3).
+   - El límite de 300 m evita cerrar enteras avenidas de varios kilómetros: sin él, el 45 % de los cierres quedaba a más de 500 m de la trayectoria.
    - La distancia `d` es la posición, a lo largo de la trayectoria, del punto más cercano al centro del tramo (`trayectoria.project(...)`, en metros en EPSG:32719).
-   - `closes_at = hora_boca + d / velocidad_ms` (P6-M2). Las calles perpendiculares quedan con la hora en que el flujo pasa frente a ellas.
+   - `closes_at = hora_boca + d / velocidad_ms`, redondeada al segundo (P6-M2). Las calles perpendiculares quedan con la hora en que el flujo pasa frente a ellas.
    - `confidence`: 0,6 para calles de prensa y 0,4 para tramos que entran solo por el buffer (P6-S5).
    - Los cierres no se reabren (P6-S2): el contrato no tiene hora de reapertura.
-3. **`scripts/cierres_aluvion.py`**: argumentos `--trayectoria`, `--grafo` (`data/aluvion_2026/grafo_autos.graphml`), `--velocidad 3.0`, `--buffer 50` y `--salida` (`data/aluvion_2026/cierres_aluvion_2026.json`). Escribe el contrato `{"case": "aluvion_2026", "hazard": "debris_flow", "velocidad_ms": …, "closures": [...]}`.
+3. **`scripts/cierres_aluvion.py`**: argumentos `--trayectoria`, `--grafo` (`data/aluvion_2026/grafo_autos.graphml`), `--velocidad 3.0`, `--buffer 50`, `--cauce` (`insumos/cauce_aluvion.geojson`; si no existe, el buffer usa solo la trayectoria), `--max-dist-prensa 300` (negativo = sin límite) y `--salida` (`data/aluvion_2026/cierres_aluvion_2026.json`). Escribe el contrato `{"case": "aluvion_2026", "hazard": "debris_flow", "velocidad_ms": …, "closures": [...]}`.
 4. **`scenarios/aluvion_2026.json`**: copia la estructura de `ejemplo_vina_2024.json` con estos cambios:
    - `"caso": "aluvion_2026"`, `"inicio": "16:00"`, `"fin": "17:00"`, `"paso": "5min"`;
    - `"hora_alerta": "16:40"`, con la nota en este archivo de que es **provisional**: la hora de la alerta roja del 8 de octubre no se conoce (punto 6, pendiente);
@@ -63,7 +65,7 @@ Punto 6 (P6-M1, P6-M2, P6-M3 y P6-S1 a P6-S5).
      > **Nota (2026-12-06):** `scenarios/aluvion_2026.json` usa `hora_alerta: "16:40"` como valor **provisional**. La nota va aquí y no en el JSON porque `Escenario.from_dict` no acepta claves extra en el nivel superior.
    - `poblacion.fuente: "huellas"`;
    - `comportamiento` igual al base, pero con `distancia_salida_espontanea_m: 300` (P6-S4).
-5. **Tests** (`tests/test_aluvion.py`): una trayectoria recta de 2 km en metros, convertida a lon/lat. Un tramo de una calle de prensa a 1 km de la boca se cierra a las 16:55:33 (±5 s); uno a 30 m del cauce, sin nombre, se cierra con confianza 0,4; uno a 200 m y sin nombre de prensa no se cierra; `Av. La Plaza` coincide con `Avenida La Plaza`.
+5. **Tests** (`tests/test_aluvion.py`): una trayectoria recta de 2 km en metros, convertida a lon/lat. Un tramo de una calle de prensa a 1 km de la boca se cierra a las 16:55:33 (±5 s); uno a 30 m del cauce, sin nombre, se cierra con confianza 0,4; uno a 200 m y sin nombre de prensa no se cierra; `Av. La Plaza` coincide con `Avenida La Plaza`; una calle de prensa a 500 m no se cierra con el límite de 300 m, salvo que pase junto al cauce (entonces entra por el buffer con 0,4); el cauce se suma a la trayectoria, no la reemplaza.
 6. **Datos** (integración I-3, cuando B1 y B3 estén en `main`): genera `data/aluvion_2026/` con los scripts de B (los comandos están en `data/README.md`) y luego corre `scripts/cierres_aluvion.py`. Usa 1 o 2 sectores (si el cauce divide la zona, uno a cada lado) y destinos en altura a ambos lados del cauce, ninguno aguas abajo (P6-S3).
 
 ## C4 · Campamentos
@@ -74,11 +76,14 @@ Punto 8 (P8-M1, P8-M2, P8-S1, P8-L1).
    - Catastro de campamentos de Minvu o TECHO, **máximo 15 min**. Si trae polígonos con número de familias, recórtalos a la zona → `insumos/campamentos.geojson` con `familias`.
    - Si no hay catastro (~20 min): en una imagen anterior a febrero de 2024, dibuja los asentamientos de trazado irregular dentro de la zona → `insumos/campamentos.geojson` sin `familias`.
    - Si tampoco se puede, anota «no disponible» en este archivo: la app mantiene el aviso de A4 y no hay más trabajo.
+
+     > **Resultado (2026-12-06):** hay catastro. Minvu publica los polígonos con hogares en GeoIDE; `scripts/campamentos_minvu.py` descarga el de 2024 y deja 69 campamentos en la zona (detalle en `docs/conclusiones-datos.md`, punto 8, «Cómo se ejecutó»).
 2. **`src/campamentos/campamentos.py`** (nuevo; interfaz I5):
    - `leer_campamentos(path, personas_por_vivienda=3.1, huellas=None)` → lista de `{'poligono', 'personas'}`. `personas = familias × 3,1`; sin `familias`, cuenta las huellas de edificios (B3) dentro del polígono × 3,1.
    - `campamentos_por_sector(gemelo, campamentos) -> {sector_id: personas}`: reparte las personas de cada campamento según el área de intersección con el polígono de cada sector de `gemelo.json`.
    - `nodos_en_campamentos(grafo, campamentos) -> set`: nodos dentro de algún polígono.
-3. **Script** `python -m src.campamentos.campamentos --gemelo data/gemelo.json --campamentos insumos/campamentos.geojson --salida data/campamentos_por_sector.json`. A5 lee ese archivo.
+3. **Script** `python -m src.campamentos.campamentos --gemelo data/gemelo.json --campamentos insumos/campamentos.geojson --salida data/campamentos_por_sector.json`. A5 lee ese archivo: `{"personas_por_sector": {sector_id: personas}, "total", "personas_por_vivienda", "campamentos", "huellas", "sin_dato": [nombres]}`. `--huellas` es `data/poblacion_edificios.geojson` (B3) por defecto; si no existe, los campamentos sin `familias` quedan en 0 y salen en `sin_dato`.
+   - `campamentos_por_sector` y `nodos_en_campamentos` aceptan la lista de `leer_campamentos` o la ruta del GeoJSON (como dice I5 en `docs/plan-trabajo.md`); `gemelo` puede ser el dict o la ruta.
 4. **Tests**: un campamento que cae mitad en cada uno de dos sectores reparte 50/50; uno sin `familias` usa las huellas; `nodos_en_campamentos` con un grafo sintético.
 
 ## Al terminar el flujo

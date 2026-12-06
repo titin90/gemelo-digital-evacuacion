@@ -1,7 +1,8 @@
 """Cierres de tramos por el aluvión de Las Condes (8 oct 2026), punto 6.
 
-Un tramo se cierra si su nombre es una de las calles que nombró la prensa o si está
-a menos de `buffer_cauce_m` del cauce (P6-M3). La hora de cierre es la hora en que
+Un tramo se cierra si su nombre es una de las calles que nombró la prensa y está a
+`max_dist_prensa_m` o menos de la trayectoria, o si está a menos de `buffer_cauce_m`
+del cauce de OSM o de la trayectoria (P6-M3). La hora de cierre es la hora en que
 el flujo llega a la boca de Quebrada Honda más el tiempo que tarda en recorrer, a lo
 largo de la trayectoria, la distancia hasta el punto más cercano al tramo (P6-M2).
 Los cierres no se reabren (P6-S2).
@@ -78,32 +79,39 @@ def _geometria_tramo(grafo, u, v, data):
 
 
 def cierres_aluvion(grafo, trayectoria, hora_boca, velocidad_ms=3.0, buffer_cauce_m=50,
-                    calles=CALLES_PRENSA, cauce=None) -> list[dict]:
+                    calles=CALLES_PRENSA, cauce=None, max_dist_prensa_m=300) -> list[dict]:
     """Lista de cierres del contrato: {'edge', 'closes_at', 'confidence'}.
 
     grafo: grafo de networkx con nodos en lon/lat (`x`, `y`) y, opcionalmente,
         `geometry` (lon/lat) y `name` en las aristas.
     trayectoria: LineString en lon/lat; su primer punto es la boca de Quebrada Honda.
     hora_boca: datetime con zona (o texto ISO) en que el flujo llega a la boca.
-    cauce: geometría del cauce en lon/lat; si no viene, se usa la trayectoria.
+    cauce: geometría del cauce de OSM en lon/lat (natural y canalizado). El buffer se
+        aplica al cauce y a la trayectoria: la trayectoria cubre los tramos por donde el
+        flujo salió del cauce mapeado.
+    max_dist_prensa_m: una calle de la prensa solo se cierra a esta distancia o menos de
+        la trayectoria; así no se cierra entera una avenida de varios kilómetros.
+        None = sin límite.
     """
     if velocidad_ms <= 0:
         raise ValueError('la velocidad del flujo debe ser positiva')
     hora_boca = _hora(hora_boca)
     tray_m = a_metros(trayectoria)
-    cauce_m = a_metros(cauce) if cauce is not None else tray_m
+    cauce_m = tray_m if cauce is None else shapely.union(a_metros(cauce), tray_m)
 
     cierres = []
     for u, v, k, data in _aristas(grafo):
         tramo_m = a_metros(_geometria_tramo(grafo, u, v, data))
-        por_prensa = es_calle_de_prensa(data.get('name'), calles)
+        por_prensa = es_calle_de_prensa(data.get('name'), calles) and (
+            max_dist_prensa_m is None or tramo_m.distance(tray_m) <= max_dist_prensa_m)
         por_cauce = tramo_m.distance(cauce_m) < buffer_cauce_m
         if not (por_prensa or por_cauce):
             continue
         d = tray_m.project(tramo_m.interpolate(0.5, normalized=True))
+        segundos = round(d / velocidad_ms)
         cierres.append({
             'edge': f'{u}-{v}-{k}',
-            'closes_at': (hora_boca + timedelta(seconds=d / velocidad_ms)).isoformat(),
+            'closes_at': (hora_boca + timedelta(seconds=segundos)).isoformat(),
             'confidence': CONFIANZA_PRENSA if por_prensa else CONFIANZA_BUFFER,
         })
     cierres.sort(key=lambda c: c['closes_at'])
