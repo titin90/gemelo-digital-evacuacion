@@ -1,3 +1,13 @@
+---
+title: Gemelo digital de evacuación
+colorFrom: blue
+colorTo: gray
+sdk: docker
+app_port: 8501
+pinned: false
+short_description: Rutas de evacuación ante incendios y aluviones
+---
+
 # Gemelo digital de evacuación
 
 Plataforma de prueba para SENAPRED: gemelo digital de la red vial de un cerro (El Olivar / Villa Independencia, Viña del Mar) que muestra cómo las rutas de evacuación precalculadas se van reduciendo a las que siguen disponibles mientras avanza una catástrofe, y cuántas personas quedan en riesgo según la hora de la alerta.
@@ -26,3 +36,15 @@ Ver [docs/producto.md](docs/producto.md) para la descripción completa del produ
 ## Stack
 
 Python 3.12 · OSMnx · NetworkX · GeoPandas · Streamlit + Folium
+
+## Publicar en Hugging Face Spaces
+
+La app corre en un Space con Docker (`Dockerfile`, `requirements-app.txt`). Para publicar una versión nueva:
+
+```bash
+.venv/bin/python -m pip install huggingface_hub
+.venv/bin/hf auth login                      # token con permiso de escritura
+scripts/publicar_hf.sh usuario/gemelo-evacuacion
+```
+
+`SIMULACION_PROCESOS` (2 en el Space) limita los procesos del barrido de horas de alerta.
