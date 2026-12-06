@@ -24,7 +24,7 @@ from src.gemelo.adapter import (cargar_gemelo, cargar_catalogo, construir_catalo
                                 minutos_desde_alerta)
 from src.simulacion.simulador import control_salida, simular
 from src.simulacion.tramos import parse_edge_id
-from src.visor.mapa import COLORES_SECTOR, datos_visor, html_visor
+from src.visor.mapa import COLORES_SECTOR, aluvion_para_visor, datos_visor, html_visor
 from src.visor.registro import simular_registrado
 from src.comparacion import comparar_escenarios, figuras_lado_a_lado
 from src.sae import mensajes_por_sector
@@ -53,6 +53,8 @@ CASOS = {
 }
 # Frentes de la amenaza para el mapa animado (el aluvión no tiene isócronas)
 ISOCRONAS_CASO = {'vina_2024': 'insumos/isocronas_2024.geojson', 'incendio_2024': 'insumos/isocronas_2024.geojson'}
+# Trayectoria del aluvión para dibujar su avance en el mapa animado (la misma de sus cierres)
+TRAYECTORIA_CASO = {'aluvion_2026': 'insumos/trayectoria_aluvion.geojson'}
 
 FUENTE = "IBM Plex Sans, system-ui, sans-serif"
 C_NAVY, C_EV, C_CA, C_RI, C_MUT = '#1e3a5f', '#15803d', '#d97706', '#b91c1c', '#64748b'
@@ -393,7 +395,7 @@ def conclusion(resultado, comparacion, barrido, barrido_a, escenario, gemelo):
         r_sin, cola_sin, cola = _riesgo(sin), _peor_cola(sin), _peor_cola(resultado)
         menos = r_sin - riesgo
         frase = (f"Con la alerta de las <b>{hora}</b>, las rutas del sistema dejan a <b>{miles(abs(menos))} personas "
-                 f"{'más' if menos >= 0 else 'menos'} a salvo</b> que si cada uno sale por su cuenta "
+                 f"{'menos' if menos >= 0 else 'más'} en riesgo</b> que si cada uno sale por su cuenta "
                  f"({pct(r_sin / total)} → {pct(riesgo / total)} en riesgo)")
         if cola_sin > 0 and cola < cola_sin:
             frase += f" y bajan la peor cola en una calle de {miles(cola_sin)} a {miles(cola)} personas"
@@ -780,6 +782,13 @@ def main():
                      if escenario.caso in ISOCRONAS_CASO and iso_path.exists() else {})
         llegada = (cargar_llegada(str(raster_path))
                    if raster_path is not None and raster_path.exists() else None)
+        aluvion_visor = None
+        if escenario.caso in TRAYECTORIA_CASO:
+            contrato_path = ruta_cierres(escenario.caso, data_dir)
+            velocidad = (json.loads(contrato_path.read_text(encoding='utf-8')).get('velocidad_ms', 3.0)
+                         if contrato_path is not None and contrato_path.exists() else 3.0)
+            aluvion_visor = aluvion_para_visor(REPO_ROOT / TRAYECTORIA_CASO[escenario.caso], velocidad,
+                                               escenario.amenaza.get('adelantar_minutos', 0))
 
         hora_real = escenario.hora_alerta
         hora_mejor = _min_a_hora(min(barrido, key=lambda x: (x[1], x[0]))[0]) if barrido else None
@@ -815,7 +824,7 @@ def main():
             datos = datos_visor(gemelo, grafos, resultado_de(hora, rutas), corrida['cierres'], isocronas, hora,
                                 titulo=(f"Alerta {hora} · {RUTAS_VISOR[rutas].lower()}" if compacto else
                                         f"{info['titulo']} · alerta {hora} · {RUTAS_VISOR[rutas].lower()}"),
-                                amenaza=info['amenaza'], data_dir=data_dir, llegada=llegada)
+                                amenaza=info['amenaza'], data_dir=data_dir, llegada=llegada, aluvion=aluvion_visor)
             if compacto:
                 datos.update(compacto=True, sync=f'{escenario_nombre}-lado-a-lado')
             st.iframe(html_visor(datos), height=650 if compacto else 720)

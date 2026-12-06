@@ -84,6 +84,11 @@
   .etq-sector { background:transparent; border:0; box-shadow:none; font-weight:600; font-size:11px; color:#334155;
                 text-shadow:0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
   .etq-sector::before { display:none; }
+  /* Frente del aluvión: marcador con pulso para distinguirlo del resto del mapa */
+  .frente-aluvion { width:18px; height:18px; border-radius:50%; background:#451a03; border:3px solid #fff;
+                    box-shadow:0 0 0 0 rgba(139,90,43,.75); animation:pulso-aluvion 1.4s ease-out infinite; }
+  @keyframes pulso-aluvion { 0% { box-shadow:0 0 0 0 rgba(139,90,43,.75); } 100% { box-shadow:0 0 0 20px rgba(139,90,43,0); } }
+  @media (prefers-reduced-motion: reduce) { .frente-aluvion { animation:none; box-shadow:0 0 0 4px rgba(139,90,43,.6); } }
 
   /* Modo compacto (dos mapas lado a lado): el panel pasa a ser una barra sobre el mapa */
   #app.compacto { grid-template-columns:1fr; grid-template-rows:auto 1fr 116px; }
@@ -112,12 +117,15 @@
       <div class="puntos">
         <div><span class="pt" style="background:var(--casa)"></span>En su casa</div>
         <div><span class="pt" style="background:var(--calle)"></span>Evacuando</div>
-        <div><span class="pt" style="background:var(--salvo)"></span>A salvo</div>
+        <div><span class="pt" style="background:var(--salvo)"></span>Bajo riesgo</div>
         <div><span class="pt" style="background:var(--riesgo)"></span>En riesgo</div>
       </div>
       <b>Amenaza</b>
       <div id="ley-zona"><span class="sw" style="background:var(--fuego);opacity:.45"></span><span id="ley-zona-txt">Zona alcanzada por el fuego</span></div>
       <div id="ley-frente"><span class="ln" style="border-top:3px solid var(--frente)"></span>Frente actual</div>
+      <div id="ley-al-cuerpo"><span class="sw" style="background:#8b5a2b;box-shadow:0 0 0 2px #451a03"></span>Aluvión (avance por el cauce)</div>
+      <div id="ley-al-frente"><span class="pt" style="background:#451a03;border:2px solid #fff;box-shadow:0 0 0 2px #8b5a2b;width:12px;height:12px"></span>Frente del aluvión</div>
+      <div id="ley-al-guia"><span class="ln" style="border-top:2px dotted #8b5a2b"></span>Trayectoria del escenario</div>
       <div><span class="ln" style="border-top:3px dashed var(--cortada)"></span>Calle cortada</div>
       <b>Evacuación</b>
       <div><span class="ln" style="border-top:5px solid var(--calle);opacity:.7"></span>Calle con gente (grosor = cantidad)</div>
@@ -134,7 +142,7 @@
     <div class="cifras">
       <span><span class="pt" style="background:var(--casa)"></span>En su casa</span><b id="n-casa"></b>
       <span><span class="pt" style="background:var(--calle)"></span>Evacuando</span><b id="n-calle"></b>
-      <span><span class="pt" style="background:var(--salvo)"></span>A salvo en destino</span><b id="n-salvo"></b>
+      <span><span class="pt" style="background:var(--salvo)"></span>Bajo riesgo (en destino)</span><b id="n-salvo"></b>
       <span><span class="pt" style="background:var(--riesgo)"></span><span id="lbl-riesgo">En riesgo</span></span><b id="n-riesgo"></b>
     </div>
 
@@ -163,7 +171,7 @@
 const D = /*__DATOS__*/null;
 
 const C = { casa:'#94a3b8', calle:'#f59e0b', salvo:'#16a34a', riesgo:'#dc2626', fuego:'#fb923c', frente:'#ea580c',
-            cortada:'#111827', navy:'#1e3a5f', flujo:'#b45309' };
+            cortada:'#111827', navy:'#1e3a5f', flujo:'#b45309', aluvion:'#8b5a2b', aluvionBorde:'#451a03' };
 const ICONO = {
   play: '<svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z"/></svg>',
   pausa: '<svg viewBox="0 0 12 12"><path d="M2 1h3v10H2zM7 1h3v10H7z"/></svg>',
@@ -177,7 +185,6 @@ const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion:
 const EVENTOS = D.eventos || [];
 
 document.getElementById('titulo').textContent = D.titulo;
-document.getElementById('lbl-riesgo').textContent = D.compacto ? 'En riesgo' : `En riesgo (los alcanzó ${amenaza})`;
 if (D.compacto) document.getElementById('app').classList.add('compacto');
 document.getElementById('ley-pp').textContent = `Cada punto: ${D.personas_por_punto || 10} residentes`;
 if (!esFuego) document.getElementById('ley-zona-txt').textContent = `Zona alcanzada por ${amenaza}`;
@@ -186,6 +193,7 @@ if (D.fuego) {
   document.getElementById('ley-frente').innerHTML = '<span class="ln" style="border-top:2px dashed var(--frente)"></span>Isócrona registrada (contorno)';
   if (!D.frentes.length) document.getElementById('ley-frente').remove();
 } else if (!D.frentes.length) { document.getElementById('ley-zona').remove(); document.getElementById('ley-frente').remove(); }
+if (!D.aluvion) ['ley-al-cuerpo', 'ley-al-frente', 'ley-al-guia'].forEach(id => document.getElementById(id).remove());
 
 // ---------- Mapa ----------
 const map = L.map('mapa', { preferCanvas: true, zoomControl: true });
@@ -341,6 +349,46 @@ function dibujarAmenaza(t) {
   frentesVisibles = n;
   capasZona.forEach((c, i) => i < n ? c.addTo(map) : map.removeLayer(c));
   capasBorde.forEach((c, i) => (D.fuego ? i < n : i === n - 1) ? c.addTo(map) : map.removeLayer(c));
+}
+
+// Aluvión: el cuerpo del flujo crece por la trayectoria desde la boca (misma velocidad y ancho
+// que los cierres) y el frente lleva un marcador con pulso
+const AL = D.aluvion;
+let alCuerpo = null, alBorde = null, alFrente = null, alAcum = null, alUltimo = null;
+if (AL) {
+  alAcum = [0];
+  for (let k = 1; k < AL.linea.length; k++) alAcum.push(alAcum[k - 1] + map.distance(AL.linea[k - 1], AL.linea[k]));
+  L.polyline(AL.linea, { color: C.aluvion, weight: 2.5, opacity: .7, dashArray: '2 6', interactive: false })
+    .bindTooltip('Trayectoria del aluvión en el escenario').addTo(map);
+  alBorde = L.polyline([AL.linea[0]], { color: C.aluvionBorde, opacity: .9, lineCap: 'round', lineJoin: 'round', interactive: false });
+  alCuerpo = L.polyline([AL.linea[0]], { color: C.aluvion, opacity: .85, lineCap: 'round', lineJoin: 'round', interactive: false });
+  alFrente = L.marker(AL.linea[0], { interactive: false, keyboard: false, zIndexOffset: 1000,
+    icon: L.divIcon({ className: '', html: '<div class="frente-aluvion"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }) });
+  map.on('zoomend', () => { alUltimo = null; dibujarAluvion(tau); });
+}
+function anchoAluvionPx() {
+  const mPorPx = 40075016.686 * Math.cos(AL.linea[0][0] * Math.PI / 180) / Math.pow(2, map.getZoom() + 8);
+  return Math.max(6, 2 * AL.ancho_m / mPorPx);
+}
+function dibujarAluvion(t) {
+  if (!AL) return;
+  const total = alAcum[alAcum.length - 1];
+  const d = Math.min((t - AL.t0) * AL.vel_m_min, total);
+  const clave = d <= 0 ? -1 : Math.round(d);
+  if (clave === alUltimo) return;
+  alUltimo = clave;
+  if (d <= 0) { [alBorde, alCuerpo, alFrente].forEach(c => map.removeLayer(c)); return; }
+  const pts = [AL.linea[0]];
+  let k = 1;
+  while (k < AL.linea.length && alAcum[k] <= d) pts.push(AL.linea[k++]);
+  if (k < AL.linea.length) {
+    const a = AL.linea[k - 1], b = AL.linea[k], f = (d - alAcum[k - 1]) / (alAcum[k] - alAcum[k - 1] || 1);
+    pts.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+  }
+  const w = anchoAluvionPx();
+  alBorde.setLatLngs(pts).setStyle({ weight: w + 4 }).addTo(map);
+  alCuerpo.setLatLngs(pts).setStyle({ weight: w }).addTo(map);
+  alFrente.setLatLng(pts[pts.length - 1]).addTo(map);
 }
 
 const capaRutas = L.layerGroup().addTo(map);
@@ -677,6 +725,7 @@ function irA(t) {
   contMomentos.querySelectorAll('.momento').forEach(d => d.classList.toggle('pasado', EVENTOS[+d.dataset.i].t <= tau));
   dibujarAmenaza(tau);
   actualizarFuego(tau);
+  dibujarAluvion(tau);
   dibujarCierres(tau);
   dibujarGente(ocSuavizada(tau));
   dibujarPlan(tau);

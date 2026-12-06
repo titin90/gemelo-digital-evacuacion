@@ -70,6 +70,25 @@ def fuego_para_visor(llegada, bbox, hora_alerta, paso_grados=0.0002, margen_grad
     return {'bounds': [[lat_min, lon_min], [lat_max, lon_max]], 'w': w, 'h': h, 'datos': b64}
 
 
+def aluvion_para_visor(trayectoria_path, velocidad_ms, adelantar_min=0, ancho_m=50):
+    """Trayectoria del aluvión para el visor, desde el mismo insumo que usan sus cierres
+    (scripts/cierres_aluvion.py): {'linea': [[lat, lon], ...] desde la boca, 'hora': ISO de
+    llegada a la boca (adelantada como los cierres), 'vel_ms', 'ancho_m'}. None si falta el archivo."""
+    from datetime import datetime, timedelta
+    path = Path(trayectoria_path)
+    if not path.is_file():
+        return None
+    fc = json.loads(path.read_text(encoding='utf-8'))
+    feats = fc['features'] if fc.get('type') == 'FeatureCollection' else [fc]
+    linea = next((f for f in feats if f['geometry']['type'] == 'LineString'), None)
+    hora = linea and (linea.get('properties') or {}).get('hora')
+    if not hora:
+        return None
+    hora = (datetime.fromisoformat(hora) - timedelta(minutes=adelantar_min)).isoformat()
+    return {'linea': [[round(lat, 6), round(lon, 6)] for lon, lat in linea['geometry']['coordinates']],
+            'hora': hora, 'vel_ms': float(velocidad_ms), 'ancho_m': float(ancho_m)}
+
+
 def _minutos_desde(iso, hora_alerta):
     if isinstance(iso, (int, float)):
         return float(iso)
@@ -253,7 +272,7 @@ def _eventos(gemelo, cuadros, grupos, frentes_geom, cierre, amenaza, total, t_ll
     c0 = cuadro_en(0)
     ev.append({'t': 0, 'tipo': 'alerta', 'titulo': 'Se emite la alerta SAE',
                'texto': f"{miles(casa_en(c0))} personas aún en sus casas"
-                        + (f" y {miles(c0['ri'])} ya alcanzadas por {amenaza}." if c0['ri'] >= 5 else ".")})
+                        + (f" y {miles(c0['ri'])} en riesgo." if c0['ri'] >= 5 else ".")})
     if cierre:
         t = min(cierre.values())
         ev.append({'t': t, 'tipo': 'cierre', 'titulo': f"{amenaza[0].upper() + amenaza[1:]} corta las primeras calles del área",
@@ -268,7 +287,7 @@ def _eventos(gemelo, cuadros, grupos, frentes_geom, cierre, amenaza, total, t_ll
         t_fin = next((c['t'] for c in cuadros if c['ev'] == fin['ev'] and c['ri'] == fin['ri']
                       and c['ca'] == fin['ca']), fin['t'])
         camp = sum(fin['sg'][k][1] for k, g in enumerate(grupos) if g['campamento'])
-        texto = f"{miles(fin['ev'])} personas a salvo y {miles(fin['ri'])} en riesgo"
+        texto = f"{miles(fin['ev'])} personas en bajo riesgo y {miles(fin['ri'])} en riesgo"
         texto += f" ({miles(camp)} de ellas en campamentos)." if camp else "."
         casa = casa_en(fin)
         if casa >= 5:
@@ -279,7 +298,7 @@ def _eventos(gemelo, cuadros, grupos, frentes_geom, cierre, amenaza, total, t_ll
 
 
 def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titulo='', amenaza='el fuego',
-                data_dir=None, llegada=None):
+                data_dir=None, llegada=None, aluvion=None):
     """Todo lo que la página necesita, en un dict serializable."""
     tramos = _Tramos(grafos)
 
@@ -382,6 +401,16 @@ def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titu
                    if any(viviendas.contains(Point(lon, lat)) for lat, lon in tramos.geoms[i])}
     frentes_raw = [(f['t'], shape(f['geom'])) for f in frentes]
     eventos = _eventos(gemelo, cuadros, grupos, frentes_geom, cierre_area, amenaza, total, t_llegada, frentes_raw)
+    datos_aluvion = None
+    if aluvion:
+        t0 = round(_minutos_desde(aluvion['hora'], hora_alerta), 1)
+        datos_aluvion = {'linea': aluvion['linea'], 't0': t0, 'vel_m_min': aluvion['vel_ms'] * 60,
+                         'ancho_m': aluvion.get('ancho_m', 50)}
+        if cuadros and cuadros[0]['t'] <= t0 <= cuadros[-1]['t']:
+            km_h = aluvion['vel_ms'] * 3.6
+            eventos.append({'t': t0, 'tipo': 'amenaza', 'titulo': 'El aluvión baja por la quebrada',
+                            'texto': f"Avanza por el cauce a unos {km_h:.0f} km/h y corta las calles que cruza."})
+            eventos.sort(key=lambda e: e['t'])
     # sin cola muerta: la línea de tiempo termina poco después de que las cifras dejan de cambiar
     if eventos and cuadros:
         t_fin = max(e['t'] for e in eventos) + 12
@@ -390,7 +419,8 @@ def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titu
     b = gemelo['bbox']
     # vista cercana: sectores y puntos de encuentro (el bbox del gemelo incluye toda la red vial)
     cerca = unary_union([wkt.loads(s['polygon']) for s in gemelo['sectores']]
-                        + [Point(d['lon'], d['lat']) for d in gemelo['destinos'] if d.get('tipo') != 'sumidero'])
+                        + [Point(d['lon'], d['lat']) for d in gemelo['destinos'] if d.get('tipo') != 'sumidero']
+                        + ([LineString([(lon, lat) for lat, lon in aluvion['linea']])] if aluvion else []))
     cx0, cy0, cx1, cy1 = cerca.buffer(0.002).bounds
     # la vista incluye el avance de la amenaza hasta la alerta, para ver cómo se acerca
     zona = box(b['lon_min'], b['lat_min'], b['lon_max'], b['lat_max'])
@@ -408,6 +438,7 @@ def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titu
         'sectores': sectores, 'destinos': destinos, 'frentes': frentes,
         'grupos': grupos, 'puntos': puntos, 'personas_por_punto': PERSONAS_POR_PUNTO, 'eventos': eventos,
         # el fuego cubre también la vista amplia (avance antes de la alerta), no solo el bbox del gemelo
+        'aluvion': datos_aluvion,
         'fuego': fuego_para_visor(llegada, {'lat_min': min(b['lat_min'], y0), 'lat_max': max(b['lat_max'], y1),
                                             'lon_min': min(b['lon_min'], x0), 'lon_max': max(b['lon_max'], x1)},
                                   hora_alerta),
@@ -431,6 +462,8 @@ def main():
     ap.add_argument('--isocronas', default='insumos/isocronas_2024.geojson')
     ap.add_argument('--raster', default='data/llegada_vina_2024.npz',
                     help='Raster de llegada del fuego (.npz); si no existe, se ignora')
+    ap.add_argument('--trayectoria', help='Trayectoria del aluvión (GeoJSON); la velocidad sale del contrato de cierres')
+    ap.add_argument('--amenaza', default='el fuego')
     ap.add_argument('--alerta', help='HH:MM; por defecto la del escenario')
     ap.add_argument('--comportamiento', default='base')
     ap.add_argument('--salida', default='data/visor_vina_2024.html')
@@ -439,7 +472,10 @@ def main():
     d = Path(args.data_dir)
     gemelo, Ga, Gp = cargar_gemelo(d)
     catalogo = construir_catalogo_simulador(gemelo, cargar_catalogo(d))
-    cierres = json.loads((d / args.cierres).read_text(encoding='utf-8'))['closures']
+    contrato = json.loads((d / args.cierres).read_text(encoding='utf-8'))
+    cierres = contrato['closures']
+    aluvion = (aluvion_para_visor(args.trayectoria, contrato.get('velocidad_ms', 3.0))
+               if args.trayectoria else None)
     esc = ConfigEscenario().load(args.escenario)
     esc.aplicar_comportamiento(args.comportamiento)
     if args.alerta:
@@ -454,7 +490,7 @@ def main():
         llegada = LlegadaFuego.cargar(raster_path)
     datos = datos_visor(gemelo, grafos, resultado, cierres, iso, esc.hora_alerta,
                         titulo=f'{args.escenario} · alerta {esc.hora_alerta} · comportamiento {args.comportamiento}',
-                        llegada=llegada)
+                        amenaza=args.amenaza, llegada=llegada, aluvion=aluvion)
     Path(args.salida).write_text(html_visor(datos), encoding='utf-8')
     print(f'{args.salida}: {len(datos["cuadros"])} minutos, {len(datos["tramos"])} tramos')
 

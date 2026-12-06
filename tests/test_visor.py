@@ -253,4 +253,23 @@ def test_puntos_y_eventos_del_relato():
     assert [e['t'] for e in ev] == sorted(e['t'] for e in ev)
     final = ev[-1]
     assert final['t'] == 10.0  # cuando las cifras dejan de cambiar
-    assert '60 personas a salvo' in final['texto'] and '20 en riesgo' in final['texto']
+    assert '60 personas en bajo riesgo' in final['texto'] and '20 en riesgo' in final['texto']
+
+
+def test_aluvion_en_el_visor(tmp_path):
+    from src.visor.mapa import aluvion_para_visor
+    tray = tmp_path / 'trayectoria.geojson'
+    tray.write_text(json.dumps({'type': 'FeatureCollection', 'features': [{
+        'type': 'Feature', 'properties': {'hora': '2024-02-02T18:10:00-03:00'},
+        'geometry': {'type': 'LineString', 'coordinates': [[-71.50, -33.03], [-71.48, -33.03]]}}]}))
+    al = aluvion_para_visor(tray, 3.0, adelantar_min=5)
+    assert al['linea'][0] == [-33.03, -71.5]          # [lat, lon] desde la boca
+    assert al['hora'].startswith('2024-02-02T18:05')   # adelantada como los cierres
+    assert aluvion_para_visor(tmp_path / 'no_existe.geojson', 3.0) is None
+
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    res = simular_registrado(grafos, _catalogo(), CIERRES, PARAMS, semilla=3)
+    d = datos_visor(_gemelo(), grafos, res, CIERRES, {}, '18:00', amenaza='el aluvión', aluvion=al)
+    assert d['aluvion']['t0'] == 5.0 and d['aluvion']['vel_m_min'] == 180.0
+    assert any(e['titulo'] == 'El aluvión baja por la quebrada' and e['t'] == 5.0 for e in d['eventos'])
+    assert datos_visor(_gemelo(), grafos, res, CIERRES, {}, '18:00')['aluvion'] is None
