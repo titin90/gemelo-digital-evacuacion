@@ -1,0 +1,365 @@
+{
+  "escenario": "ejemplo_vina_2024",
+  "caso": "vina_2024",
+  "hora_alerta": "18:37",
+  "ventana": [
+    "17:40",
+    "18:40"
+  ],
+  "poblacion": 15011.199999999999,
+  "kpis": [
+    {
+      "id": "K0",
+      "dimension": "Impacto",
+      "nombre": "Reducción del riesgo con el gemelo completo (alerta + rutas)",
+      "valor": 0.9290076270822311,
+      "unidad": "%",
+      "unidad_ref": "personas",
+      "base": 11235.259750000001,
+      "sistema": 797.6177499999998,
+      "mejor": "mayor",
+      "lectura": "Lo que pasó (alerta a las 18:37, cada uno por su cuenta: 11.235 personas en riesgo) frente a lo que propone el gemelo (alerta a las 17:40 con rutas: 798)."
+    },
+    {
+      "id": "K1",
+      "dimension": "Impacto",
+      "nombre": "Personas fuera de riesgo gracias a las rutas",
+      "valor": 436.3352500000001,
+      "unidad": "personas",
+      "unidad_ref": "personas",
+      "base": 11235.259750000001,
+      "sistema": 10798.924500000001,
+      "mejor": "mayor",
+      "lectura": "Con la alerta de las 18:37, repartir rutas deja 436 personas menos en riesgo que si cada uno sale por la más rápida."
+    },
+    {
+      "id": "K2",
+      "dimension": "Impacto",
+      "nombre": "Reducción del riesgo por las rutas",
+      "valor": 0.038836240523945166,
+      "unidad": "%",
+      "unidad_ref": "%",
+      "base": 0.7484584676774676,
+      "sistema": 0.719391154604562,
+      "mejor": "mayor",
+      "lectura": "Fracción del riesgo de la línea base que eliminan las rutas del sistema."
+    },
+    {
+      "id": "K3",
+      "dimension": "Impacto",
+      "nombre": "Horas de alerta en que las rutas no empeoran el riesgo",
+      "valor": 1.0,
+      "unidad": "%",
+      "unidad_ref": "personas",
+      "base": null,
+      "sistema": null,
+      "mejor": "mayor",
+      "lectura": "En 14 de 14 horas de alerta posibles, las rutas del sistema dejan igual o menos personas en riesgo: el aporte no depende de acertar la hora."
+    },
+    {
+      "id": "K4",
+      "dimension": "Impacto",
+      "nombre": "Reducción del riesgo acumulado en toda la ventana de alerta",
+      "valor": 0.20605794315444492,
+      "unidad": "%",
+      "unidad_ref": "personas·min",
+      "base": 468623.63225,
+      "sistema": 372060.010475,
+      "mejor": "mayor",
+      "lectura": "Área bajo el reloj de decisión: resume todas las horas de alerta en un número."
+    },
+    {
+      "id": "K5",
+      "dimension": "Decisión",
+      "nombre": "Punto de activación (90 % fuera de riesgo)",
+      "valor": "17:40",
+      "unidad": "hora",
+      "unidad_ref": "hora",
+      "base": null,
+      "sistema": "17:40",
+      "mejor": "mayor",
+      "lectura": "Hora más tardía de alerta que todavía deja al 90 % fuera de riesgo con las rutas del sistema; sin ellas ninguna hora lo logra."
+    },
+    {
+      "id": "K6",
+      "dimension": "Decisión",
+      "nombre": "Minutos de margen para decidir que ganan las rutas",
+      "valor": null,
+      "unidad": "min",
+      "unidad_ref": "min",
+      "base": null,
+      "sistema": null,
+      "mejor": "mayor",
+      "lectura": "Sin rutas ninguna hora de la ventana cumple la meta; con rutas sí: el margen es al menos el que queda hasta el punto de activación."
+    },
+    {
+      "id": "K7",
+      "dimension": "Decisión",
+      "nombre": "Personas en riesgo evitables alertando a tiempo",
+      "valor": 10001.306750000002,
+      "unidad": "personas",
+      "unidad_ref": "personas",
+      "base": 10798.924500000001,
+      "sistema": 797.6177499999998,
+      "mejor": "mayor",
+      "lectura": "Diferencia entre alertar a las 18:37 y a las 17:40 (la hora de menor riesgo de la ventana), ambas con rutas."
+    },
+    {
+      "id": "K8",
+      "dimension": "Decisión",
+      "nombre": "Costo de cada minuto de demora",
+      "valor": 142.6321705882353,
+      "unidad": "personas/min",
+      "unidad_ref": "personas/min",
+      "base": null,
+      "sistema": null,
+      "mejor": "menor",
+      "lectura": "Entre la detección (18:20) y la alerta (18:37), cada minuto sin decidir suma esta cantidad de personas en riesgo."
+    },
+    {
+      "id": "K8b",
+      "dimension": "Decisión",
+      "nombre": "Personas fuera de riesgo alertando al detectar, con rutas",
+      "valor": 2861.08215,
+      "unidad": "personas",
+      "unidad_ref": "personas",
+      "base": 11235.259750000001,
+      "sistema": 8374.1776,
+      "mejor": "mayor",
+      "lectura": "Alertar a las 18:20 (cuando ya había detección) con las rutas del sistema, frente a lo que pasó: 11.235 → 8.374 personas en riesgo."
+    },
+    {
+      "id": "K9",
+      "dimension": "Eficiencia",
+      "nombre": "Personas más a salvo a los 30 min de la alerta",
+      "valor": 19.70550000000003,
+      "unidad": "personas",
+      "unidad_ref": "personas",
+      "base": 1441.8509999999999,
+      "sistema": 1461.5565,
+      "mejor": "mayor",
+      "lectura": "Personas que ya llegaron a un destino seguro 30 min después de la alerta: mide la velocidad de la evacuación, no solo el resultado final."
+    },
+    {
+      "id": "K10",
+      "dimension": "Eficiencia",
+      "nombre": "Personas más a salvo a los 60 min de la alerta",
+      "valor": 192.06775000000016,
+      "unidad": "personas",
+      "unidad_ref": "personas",
+      "base": 2437.54925,
+      "sistema": 2629.617,
+      "mejor": "mayor",
+      "lectura": "Personas que ya llegaron a un destino seguro 60 min después de la alerta: mide la velocidad de la evacuación, no solo el resultado final."
+    },
+    {
+      "id": "K11",
+      "dimension": "Eficiencia",
+      "nombre": "Reducción de la peor cola en una calle",
+      "valor": 0.20263196814561965,
+      "unidad": "%",
+      "unidad_ref": "personas",
+      "base": 878.9999999999995,
+      "sistema": 700.8865,
+      "mejor": "mayor",
+      "lectura": "Personas acumuladas en el tramo más saturado: menos cola, menos calles colapsadas como en 2024."
+    },
+    {
+      "id": "K12",
+      "dimension": "Eficiencia",
+      "nombre": "Tramos desbordados evitados",
+      "valor": 3,
+      "unidad": "tramos",
+      "unidad_ref": "tramos",
+      "base": 11,
+      "sistema": 8,
+      "mejor": "mayor",
+      "lectura": "Calles donde la cola no cabe en la calle (riesgo de autos abandonados que bloquean la vía)."
+    },
+    {
+      "id": "K13",
+      "dimension": "Eficiencia",
+      "nombre": "Reducción de la exposición en la calle",
+      "valor": -0.046857096544768335,
+      "unidad": "%",
+      "unidad_ref": "personas·min",
+      "base": 123984.14175,
+      "sistema": 129793.67864999999,
+      "mejor": "mayor",
+      "lectura": "Personas·minuto en tránsito: cuánto rato pasa la gente en la calle mientras avanza la amenaza."
+    },
+    {
+      "id": "K14",
+      "dimension": "Operación",
+      "nombre": "Tiempo de cómputo del reloj de decisión",
+      "valor": 21.98827815055847,
+      "unidad": "s",
+      "unidad_ref": "s",
+      "base": null,
+      "sistema": null,
+      "mejor": "menor",
+      "lectura": "Barrido completo con y sin rutas: 28 simulaciones, 0,8 s por simulación en paralelo. La meta de `producto.md` es «pocos segundos» por corrida."
+    },
+    {
+      "id": "K15",
+      "dimension": "Operación",
+      "nombre": "Sectores con ruta y margen seguro",
+      "valor": 0.0,
+      "unidad": "%",
+      "unidad_ref": "personas",
+      "base": null,
+      "sistema": null,
+      "mejor": "mayor",
+      "lectura": "0 de 4 sectores tienen una ruta asignada con margen; el resto se marca para decisión humana."
+    },
+    {
+      "id": "K16",
+      "dimension": "Operación",
+      "nombre": "Mensajes SAE listos para enviar",
+      "valor": 1.0,
+      "unidad": "%",
+      "unidad_ref": "personas",
+      "base": null,
+      "sistema": null,
+      "mejor": "mayor",
+      "lectura": "4 de 4 sectores con mensaje de hasta 90 caracteres y ruta concreta."
+    },
+    {
+      "id": "K17",
+      "dimension": "Robustez",
+      "nombre": "Personas fuera de riesgo gracias a las rutas, según comportamiento",
+      "valor": [
+        436.3352500000001,
+        648.0787100000016
+      ],
+      "unidad": "personas",
+      "unidad_ref": "personas",
+      "base": null,
+      "sistema": {
+        "base": 436.3352500000001,
+        "pesimista": 527.4407499999961,
+        "optimista": 648.0787100000016
+      },
+      "mejor": "mayor",
+      "lectura": "Rango entre los perfiles base 436, pesimista 527, optimista 648. Si el rango no cruza cero, el aporte no depende de los supuestos de comportamiento."
+    }
+  ],
+  "reloj": {
+    "sistema": [
+      [
+        1060,
+        797.6177499999998
+      ],
+      [
+        1065,
+        1567.591
+      ],
+      [
+        1070,
+        2258.2797
+      ],
+      [
+        1075,
+        3268.5015000000003
+      ],
+      [
+        1080,
+        4150.4061
+      ],
+      [
+        1085,
+        5232.700000000001
+      ],
+      [
+        1090,
+        6219.607150000001
+      ],
+      [
+        1095,
+        7372.147100000001
+      ],
+      [
+        1100,
+        8374.1776
+      ],
+      [
+        1105,
+        9128.0393
+      ],
+      [
+        1110,
+        10105.7319
+      ],
+      [
+        1115,
+        10716.404100000002
+      ],
+      [
+        1117,
+        10798.924500000001
+      ],
+      [
+        1120,
+        11450.2225
+      ]
+    ],
+    "base": [
+      [
+        1060,
+        3971.58
+      ],
+      [
+        1065,
+        4547.83975
+      ],
+      [
+        1070,
+        5173.709749999999
+      ],
+      [
+        1075,
+        5760.550499999999
+      ],
+      [
+        1080,
+        6370.49125
+      ],
+      [
+        1085,
+        7133.81875
+      ],
+      [
+        1090,
+        7635.5715
+      ],
+      [
+        1095,
+        8419.903
+      ],
+      [
+        1100,
+        9265.53825
+      ],
+      [
+        1105,
+        10071.33375
+      ],
+      [
+        1110,
+        10543.571750000001
+      ],
+      [
+        1115,
+        11050.563750000001
+      ],
+      [
+        1117,
+        11235.259750000001
+      ],
+      [
+        1120,
+        11545.279
+      ]
+    ]
+  }
+}

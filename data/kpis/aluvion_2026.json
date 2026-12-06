@@ -1,0 +1,333 @@
+{
+  "escenario": "aluvion_2026",
+  "caso": "aluvion_2026",
+  "hora_alerta": "16:40",
+  "ventana": [
+    "16:00",
+    "17:00"
+  ],
+  "poblacion": 5984.000000000003,
+  "kpis": [
+    {
+      "id": "K0",
+      "dimension": "Impacto",
+      "nombre": "Reducción del riesgo con el gemelo completo (alerta + rutas)",
+      "valor": 1.0,
+      "unidad": "%",
+      "unidad_ref": "personas",
+      "base": 2579.3324999999995,
+      "sistema": 0.0,
+      "mejor": "mayor",
+      "lectura": "Lo que pasó (alerta a las 16:40, cada uno por su cuenta: 2.579 personas en riesgo) frente a lo que propone el gemelo (alerta a las 16:00 con rutas: 0)."
+    },
+    {
+      "id": "K1",
+      "dimension": "Impacto",
+      "nombre": "Personas fuera de riesgo gracias a las rutas",
+      "valor": 83.01299999999765,
+      "unidad": "personas",
+      "unidad_ref": "personas",
+      "base": 2579.3324999999995,
+      "sistema": 2496.319500000002,
+      "mejor": "mayor",
+      "lectura": "Con la alerta de las 16:40, repartir rutas deja 83 personas menos en riesgo que si cada uno sale por la más rápida."
+    },
+    {
+      "id": "K2",
+      "dimension": "Impacto",
+      "nombre": "Reducción del riesgo por las rutas",
+      "valor": 0.0321839080459761,
+      "unidad": "%",
+      "unidad_ref": "%",
+      "base": 0.4310381851604275,
+      "sistema": 0.4171656918449199,
+      "mejor": "mayor",
+      "lectura": "Fracción del riesgo de la línea base que eliminan las rutas del sistema."
+    },
+    {
+      "id": "K3",
+      "dimension": "Impacto",
+      "nombre": "Horas de alerta en que las rutas no empeoran el riesgo",
+      "valor": 0.8461538461538461,
+      "unidad": "%",
+      "unidad_ref": "personas",
+      "base": null,
+      "sistema": null,
+      "mejor": "mayor",
+      "lectura": "En 11 de 13 horas de alerta posibles, las rutas del sistema dejan igual o menos personas en riesgo: el aporte no depende de acertar la hora."
+    },
+    {
+      "id": "K4",
+      "dimension": "Impacto",
+      "nombre": "Reducción del riesgo acumulado en toda la ventana de alerta",
+      "valor": 0.1353145846541269,
+      "unidad": "%",
+      "unidad_ref": "personas·min",
+      "base": 112000.55624999998,
+      "sistema": 96845.24750000006,
+      "mejor": "mayor",
+      "lectura": "Área bajo el reloj de decisión: resume todas las horas de alerta en un número."
+    },
+    {
+      "id": "K5",
+      "dimension": "Decisión",
+      "nombre": "Punto de activación (90 % fuera de riesgo)",
+      "valor": "16:15",
+      "unidad": "hora",
+      "unidad_ref": "hora",
+      "base": "16:05",
+      "sistema": "16:15",
+      "mejor": "mayor",
+      "lectura": "Hora más tardía de alerta que todavía deja al 90 % fuera de riesgo con las rutas del sistema (16:05 sin ellas)."
+    },
+    {
+      "id": "K6",
+      "dimension": "Decisión",
+      "nombre": "Minutos de margen para decidir que ganan las rutas",
+      "valor": 10,
+      "unidad": "min",
+      "unidad_ref": "min",
+      "base": null,
+      "sistema": null,
+      "mejor": "mayor",
+      "lectura": "Cuánto más tarde se puede alertar con las rutas y cumplir la misma meta."
+    },
+    {
+      "id": "K7",
+      "dimension": "Decisión",
+      "nombre": "Personas en riesgo evitables alertando a tiempo",
+      "valor": 2496.319500000002,
+      "unidad": "personas",
+      "unidad_ref": "personas",
+      "base": 2496.319500000002,
+      "sistema": 0.0,
+      "mejor": "mayor",
+      "lectura": "Diferencia entre alertar a las 16:40 y a las 16:00 (la hora de menor riesgo de la ventana), ambas con rutas."
+    },
+    {
+      "id": "K9",
+      "dimension": "Eficiencia",
+      "nombre": "Personas más a salvo a los 30 min de la alerta",
+      "valor": -282.17175,
+      "unidad": "personas",
+      "unidad_ref": "personas",
+      "base": 1871.6349999999998,
+      "sistema": 1589.4632499999998,
+      "mejor": "mayor",
+      "lectura": "Personas que ya llegaron a un destino seguro 30 min después de la alerta: mide la velocidad de la evacuación, no solo el resultado final."
+    },
+    {
+      "id": "K10",
+      "dimension": "Eficiencia",
+      "nombre": "Personas más a salvo a los 60 min de la alerta",
+      "valor": 129.64049999999997,
+      "unidad": "personas",
+      "unidad_ref": "personas",
+      "base": 2419.075,
+      "sistema": 2548.7155,
+      "mejor": "mayor",
+      "lectura": "Personas que ya llegaron a un destino seguro 60 min después de la alerta: mide la velocidad de la evacuación, no solo el resultado final."
+    },
+    {
+      "id": "K11",
+      "dimension": "Eficiencia",
+      "nombre": "Reducción de la peor cola en una calle",
+      "valor": 0.0,
+      "unidad": "%",
+      "unidad_ref": "personas",
+      "base": 553.42,
+      "sistema": 553.42,
+      "mejor": "mayor",
+      "lectura": "Personas acumuladas en el tramo más saturado: menos cola, menos calles colapsadas como en 2024."
+    },
+    {
+      "id": "K12",
+      "dimension": "Eficiencia",
+      "nombre": "Tramos desbordados evitados",
+      "valor": -2,
+      "unidad": "tramos",
+      "unidad_ref": "tramos",
+      "base": 10,
+      "sistema": 12,
+      "mejor": "mayor",
+      "lectura": "Calles donde la cola no cabe en la calle (riesgo de autos abandonados que bloquean la vía)."
+    },
+    {
+      "id": "K13",
+      "dimension": "Eficiencia",
+      "nombre": "Reducción de la exposición en la calle",
+      "valor": -0.14255971465085246,
+      "unidad": "%",
+      "unidad_ref": "personas·min",
+      "base": 46988.05,
+      "sistema": 53686.65299999999,
+      "mejor": "mayor",
+      "lectura": "Personas·minuto en tránsito: cuánto rato pasa la gente en la calle mientras avanza la amenaza."
+    },
+    {
+      "id": "K14",
+      "dimension": "Operación",
+      "nombre": "Tiempo de cómputo del reloj de decisión",
+      "valor": 8.901693344116211,
+      "unidad": "s",
+      "unidad_ref": "s",
+      "base": null,
+      "sistema": null,
+      "mejor": "menor",
+      "lectura": "Barrido completo con y sin rutas: 26 simulaciones, 0,3 s por simulación en paralelo. La meta de `producto.md` es «pocos segundos» por corrida."
+    },
+    {
+      "id": "K15",
+      "dimension": "Operación",
+      "nombre": "Sectores con ruta y margen seguro",
+      "valor": 0.5,
+      "unidad": "%",
+      "unidad_ref": "personas",
+      "base": null,
+      "sistema": null,
+      "mejor": "mayor",
+      "lectura": "1 de 2 sectores tienen una ruta asignada con margen; el resto se marca para decisión humana."
+    },
+    {
+      "id": "K16",
+      "dimension": "Operación",
+      "nombre": "Mensajes SAE listos para enviar",
+      "valor": 1.0,
+      "unidad": "%",
+      "unidad_ref": "personas",
+      "base": null,
+      "sistema": null,
+      "mejor": "mayor",
+      "lectura": "2 de 2 sectores con mensaje de hasta 90 caracteres y ruta concreta."
+    },
+    {
+      "id": "K17",
+      "dimension": "Robustez",
+      "nombre": "Personas fuera de riesgo gracias a las rutas, según comportamiento",
+      "valor": [
+        -159.0599999999995,
+        388.48339999999985
+      ],
+      "unidad": "personas",
+      "unidad_ref": "personas",
+      "base": null,
+      "sistema": {
+        "base": 83.01299999999765,
+        "pesimista": -159.0599999999995,
+        "optimista": 388.48339999999985
+      },
+      "mejor": "mayor",
+      "lectura": "Rango entre los perfiles base 83, pesimista -159, optimista 388. Si el rango no cruza cero, el aporte no depende de los supuestos de comportamiento."
+    }
+  ],
+  "reloj": {
+    "sistema": [
+      [
+        960,
+        0.0
+      ],
+      [
+        965,
+        0.0
+      ],
+      [
+        970,
+        296.47499999999997
+      ],
+      [
+        975,
+        486.26724999999993
+      ],
+      [
+        980,
+        809.4250000000002
+      ],
+      [
+        985,
+        1248.1597499999998
+      ],
+      [
+        990,
+        1669.3954999999994
+      ],
+      [
+        995,
+        2345.117250000001
+      ],
+      [
+        1000,
+        2496.319500000002
+      ],
+      [
+        1005,
+        2730.5347500000025
+      ],
+      [
+        1010,
+        2902.4902500000026
+      ],
+      [
+        1015,
+        2902.4902500000026
+      ],
+      [
+        1020,
+        2964.7500000000027
+      ]
+    ],
+    "base": [
+      [
+        960,
+        47.53249999999997
+      ],
+      [
+        965,
+        380.02499999999964
+      ],
+      [
+        970,
+        673.3974999999997
+      ],
+      [
+        975,
+        1055.7124999999999
+      ],
+      [
+        980,
+        1331.3999999999999
+      ],
+      [
+        985,
+        1680.9650000000001
+      ],
+      [
+        990,
+        2193.915
+      ],
+      [
+        995,
+        2490.3899999999994
+      ],
+      [
+        1000,
+        2579.3324999999995
+      ],
+      [
+        1005,
+        2668.2749999999996
+      ],
+      [
+        1010,
+        2875.8074999999994
+      ],
+      [
+        1015,
+        2964.749999999999
+      ],
+      [
+        1020,
+        2964.749999999999
+      ]
+    ]
+  }
+}
