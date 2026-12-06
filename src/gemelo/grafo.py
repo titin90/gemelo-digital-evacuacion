@@ -3,6 +3,7 @@ import json
 from datetime import date
 from pathlib import Path
 
+import networkx as nx
 import osmnx as ox
 from shapely.geometry import box
 
@@ -31,6 +32,21 @@ PEDESTRIAN_ONLY = {'steps', 'footway', 'path', 'pedestrian'}
 
 POBLACION_SECTOR = 300
 CAPACIDAD_DESTINO = 1000
+
+
+def _simplificar(G):
+    # el grafo es un MultiDiGraph; conserva la arista más rápida por par (u, v)
+    H = nx.Graph()
+    for n, d in G.nodes(data=True):
+        H.add_node(n, **d)
+    for u, v, d in G.edges(data=True):
+        if H.has_edge(u, v):
+            existing = H[u][v]
+            if d.get('time', float('inf')) < existing.get('time', float('inf')):
+                H[u][v].update(d)
+        else:
+            H.add_edge(u, v, **d)
+    return H
 
 
 def tipo_highway(valor):
@@ -76,7 +92,7 @@ def cargar_grafo(path, modo):
         d['speed_kmh'] = speed
         d['time'] = length / (speed / 3.6)
         d['capacity'] = capacity
-    return G
+    return _simplificar(G)
 
 
 def definir_sectores():
