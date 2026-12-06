@@ -298,9 +298,12 @@ if __name__ == '__main__':
     ap.add_argument('--area')
     ap.add_argument('--destinos')
     ap.add_argument('--sectores')
+    ap.add_argument('--amenaza', help="GeoJSON: descarta los sumideros dentro; 'ninguna' no descarta")
     args = ap.parse_args()
     kwargs = {k: v for k, v in {'zona': args.zona, 'area': args.area, 'destinos': args.destinos,
                                 'sectores_manual': args.sectores}.items() if v}
+    if args.amenaza:
+        kwargs['amenaza'] = None if args.amenaza == 'ninguna' else args.amenaza
     catalogo = construir_catalogo(args.data_dir, **kwargs)
     out = guardar_catalogo(catalogo, Path(args.data_dir) / 'catalogo_rutas.json')
     for modo, rutas in catalogo['modos'].items():

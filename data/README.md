@@ -47,6 +47,7 @@ Cómo arma el gemelo `construir_gemelo` (`src/gemelo/grafo.py` y `src/gemelo/sec
 - **Destinos:** los de `insumos/destinos.geojson`, con capacidad = `area_m2` / `m2_por_persona_destino` (2). A eso se suman los **sumideros** (`tipo: "sumidero"`, `capacidad: null`): vías principales que cruzan hacia afuera el borde de `insumos/area_grafo.geojson`, en el sentido del tránsito.
 - **Pendiente:** si los GraphML traen elevación, el tiempo de cada tramo depende de su sentido. A pie se usa Tobler, las escaleras van a 0,5 m/s y los autos van a la mitad de velocidad sobre 10 % de pendiente. La pendiente se calcula sobre al menos 30 m, la resolución del DEM. Con `red_vial.efecto_pendiente: false`, los tiempos quedan planos. `grafo.<modo>.pendiente` dice si se aplicó.
 - **Sectores:** se agrupan por la primera salida del cerro de la ruta más rápida a pie, hasta 4 sectores. Si existe `insumos/sectores.geojson`, manda ese ajuste manual. Sin zona, quedan los cuadrantes del bbox. `sectores_origen` dice cuál se usó.
+- **Sumideros en la amenaza:** se descartan los que quedan dentro de `insumos/perimetro_2024.geojson` o a menos de 100 m (el margen de calor). Otro caso pasa su área con `--amenaza` (aluvión: `aguas_abajo_aluvion.geojson`); `--amenaza ninguna` no descarta.
 - **Rutas:** el generador arma, por sector, rutas a todos los destinos físicos y a los 2 sumideros más cercanos.
 
 ### Otro caso: aluvión 2026
@@ -62,7 +63,7 @@ python scripts/poblacion_censo2017.py --area insumos/area_grafo_aluvion.geojson 
 python scripts/aluvion_sectores_destinos.py   # borrador de sectores y destinos en altura (solo si no existen)
 python -m src.generador.rutas --data-dir data/aluvion_2026 --zona insumos/zona_evacuacion_aluvion.geojson \
     --area insumos/area_grafo_aluvion.geojson --destinos insumos/destinos_aluvion.geojson \
-    --sectores insumos/sectores_aluvion.geojson
+    --sectores insumos/sectores_aluvion.geojson --amenaza insumos/aguas_abajo_aluvion.geojson
 python scripts/cierres_aluvion.py --cauce insumos/cauce_aluvion.geojson
 ```
 
