@@ -29,7 +29,8 @@ def preparar_cierres(contrato, adelantar_minutos=0, confianza_minima=0.0):
     """Aplica confianza mínima y adelanto/atraso a los cierres del contrato.
 
     Devuelve una lista nueva de dicts {'edge', 'closes_at', 'confidence'};
-    no modifica el contrato original.
+    conserva 'reaches_at' (si existe en la entrada) con el mismo adelanto.
+    No modifica el contrato original.
     """
     resultado = []
     for c in contrato.get('closures', []):
@@ -46,11 +47,15 @@ def preparar_cierres(contrato, adelantar_minutos=0, confianza_minima=0.0):
             confidence = 1.0
         if confidence < confianza_minima:
             continue
-        resultado.append({
+        item = {
             'edge': edge,
             'closes_at': _adelantar(closes_at, adelantar_minutos),
             'confidence': confidence,
-        })
+        }
+        if 'reaches_at' in c:
+            reaches_at = c['reaches_at']
+            item['reaches_at'] = _adelantar(reaches_at, adelantar_minutos) if reaches_at is not None else None
+        resultado.append(item)
     return resultado
 
 

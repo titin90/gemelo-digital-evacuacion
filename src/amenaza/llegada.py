@@ -230,19 +230,37 @@ def cierres_desde_llegada(grafo, llegada, margen_m=100):
         hora, conf = llegada.minima_cerca(geom, margen_m)
         if hora is None:
             continue
+        # alcance: el fuego llega al tramo mismo (radio de una celda)
+        hora_alcance, _ = llegada.minima_cerca(geom, llegada.celda)
         cierres.append({'edge': f'{u}-{v}-{k}',
                         'closes_at': hora.replace(microsecond=0).isoformat(),
+                        'reaches_at': hora_alcance.replace(microsecond=0).isoformat()
+                        if hora_alcance is not None else None,
                         'confidence': round(float(conf), 2)})
     return cierres
 
 
 def unir_cierres(*listas):
     """Une listas de cierres (una por grafo); el edge más temprano gana."""
-    mejor = {}
+    todas = {}
     for lista in listas:
         for c in lista:
-            hora = datetime.fromisoformat(c['closes_at'])
-            prev = mejor.get(c['edge'])
-            if prev is None or hora < prev[0]:
-                mejor[c['edge']] = (hora, c)
-    return [mejor[e][1] for e in sorted(mejor)]
+            todas.setdefault(c['edge'], []).append(c)
+    resultado = []
+    for edge in sorted(todas):
+        cs = todas[edge]
+        mejor = min(cs, key=lambda c: datetime.fromisoformat(c['closes_at']))
+        if any('reaches_at' in c for c in cs):
+            # el alcance es el más temprano de los cierres (None = nunca)
+            validos = [c.get('reaches_at') for c in cs if c.get('reaches_at') is not None]
+            if validos:
+                merged = min(validos,
+                             key=lambda r: datetime.fromisoformat(str(r).replace('Z', '+00:00')))
+            else:
+                merged = None
+            nuevo = dict(mejor)
+            nuevo['reaches_at'] = merged
+            resultado.append(nuevo)
+        else:
+            resultado.append(mejor)
+    return resultado

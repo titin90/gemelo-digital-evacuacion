@@ -80,6 +80,7 @@
   .alerta { color:var(--riesgo); }
   .nota { color:var(--mut); font-size:11.5px; margin-top:14px; border-top:1px solid var(--line); padding-top:8px; }
   .leaflet-tooltip { font:12px 'IBM Plex Sans', system-ui, sans-serif; }
+  .fuego-img { image-rendering: auto; }
   .etq-sector { background:transparent; border:0; box-shadow:none; font-weight:600; font-size:11px; color:#334155;
                 text-shadow:0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
   .etq-sector::before { display:none; }
@@ -161,13 +162,66 @@ document.getElementById('titulo').textContent = D.titulo;
 document.getElementById('lbl-riesgo').textContent = `En riesgo (los alcanzó ${amenaza})`;
 document.getElementById('ley-pp').textContent = `Cada punto: ${D.personas_por_punto || 10} residentes`;
 if (!esFuego) document.getElementById('ley-zona-txt').textContent = `Zona alcanzada por ${amenaza}`;
-if (!D.frentes.length) { document.getElementById('ley-zona').remove(); document.getElementById('ley-frente').remove(); }
+if (D.fuego) {
+  document.getElementById('ley-zona-txt').textContent = 'Zona alcanzada (avance continuo, interpolado entre isócronas)';
+  document.getElementById('ley-frente').innerHTML = '<span class="ln" style="border-top:2px dashed var(--frente)"></span>Isócrona registrada (contorno)';
+  if (!D.frentes.length) document.getElementById('ley-frente').remove();
+} else if (!D.frentes.length) { document.getElementById('ley-zona').remove(); document.getElementById('ley-frente').remove(); }
 
 // ---------- Mapa ----------
 const map = L.map('mapa', { preferCanvas: true, zoomControl: true });
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map);
 map.fitBounds(D.cerca || D.bbox, { padding: [20, 20] });
 const lienzo = L.canvas({ padding: .5 });
+
+// Fuego continuo: imagen desde el raster de llegada (si el visor tiene raster).
+// Celda con llegada a (décimas de minuto): últimos 2 min = frente; hasta 10 min = activo; después = zona alcanzada.
+let fuegoCanvas = null, fuegoOverlay = null, fuegoData = null, ctxFuego = null, ultimoTauFuego = null;
+function dibujarFuego(tau) {
+  const w = D.fuego.w, h = D.fuego.h;
+  const img = ctxFuego.createImageData(w, h);
+  const data = img.data;
+  const tauDec = tau * 10;
+  for (let i = 0, p = 0; i < w * h; i++, p += 4) {
+    const a = fuegoData[i];
+    if (a === 32767) continue;
+    const antiguedad = tauDec - a;
+    if (antiguedad < 0) continue;
+    if (antiguedad < 20) {          // frente: últimos 2 min (--frente)
+      data[p] = 234; data[p + 1] = 88; data[p + 2] = 12; data[p + 3] = 217;
+    } else if (antiguedad < 100) {  // activo: hasta 10 min, se desvanece hacia la zona alcanzada
+      const alfa = 0.70 - 0.0045 * antiguedad;
+      data[p] = 249; data[p + 1] = 115; data[p + 2] = 22; data[p + 3] = Math.round(alfa * 255);
+    } else {                         // zona alcanzada (--fuego, como el relleno de las isócronas)
+      data[p] = 251; data[p + 1] = 146; data[p + 2] = 60; data[p + 3] = 64;
+    }
+  }
+  ctxFuego.putImageData(img, 0, 0);
+}
+if (D.fuego) {
+  const bin = atob(D.fuego.datos);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const dv = new DataView(bytes.buffer);
+  const nCeldas = D.fuego.w * D.fuego.h;
+  fuegoData = new Int16Array(nCeldas);
+  for (let i = 0; i < nCeldas; i++) fuegoData[i] = dv.getInt16(i * 2, true);
+  fuegoCanvas = document.createElement('canvas');
+  fuegoCanvas.width = D.fuego.w;
+  fuegoCanvas.height = D.fuego.h;
+  ctxFuego = fuegoCanvas.getContext('2d');
+  dibujarFuego(-1e9);
+  fuegoOverlay = L.imageOverlay(fuegoCanvas.toDataURL(), D.fuego.bounds, {
+    opacity: 1, interactive: false, pane: 'overlayPane', zIndex: 0, className: 'fuego-img',
+  }).addTo(map);
+  if (fuegoOverlay._image) fuegoOverlay._image.style.zIndex = '0';
+}
+function actualizarFuego(tau) {
+  if (!fuegoData || (ultimoTauFuego !== null && Math.abs(tau - ultimoTauFuego) < 0.1)) return;
+  ultimoTauFuego = tau;
+  dibujarFuego(tau);
+  fuegoOverlay.setUrl(fuegoCanvas.toDataURL());
+}
 
 function nuevaCapa(id) {
   const c = document.createElement('canvas');
@@ -225,15 +279,18 @@ function resaltarSectores(ids) {
 }
 
 // Amenaza: zona alcanzada (acumulada) y frente actual
-const capasZona = D.frentes.map(f => L.geoJSON(f.geom, { style: { stroke: false, fillColor: C.fuego, fillOpacity: .22 }, interactive: false }));
-const capasBorde = D.frentes.map(f => L.geoJSON(f.geom, { style: { color: C.frente, weight: 2.5, fill: false }, interactive: false }));
+// Con raster, la zona la dibuja el fuego continuo y las isócronas quedan solo como contorno de referencia
+const capasZona = D.fuego ? [] : D.frentes.map(f => L.geoJSON(f.geom, { style: { stroke: false, fillColor: C.fuego, fillOpacity: .22 }, interactive: false }));
+const capasBorde = D.frentes.map(f => L.geoJSON(f.geom, { style: D.fuego
+  ? { color: C.frente, weight: 1.5, dashArray: '4 4', opacity: .7, fill: false }
+  : { color: C.frente, weight: 2.5, fill: false }, interactive: false }));
 let frentesVisibles = -1;
 function dibujarAmenaza(t) {
   const n = D.frentes.filter(f => f.t <= t).length;
   if (n === frentesVisibles) return;
   frentesVisibles = n;
   capasZona.forEach((c, i) => i < n ? c.addTo(map) : map.removeLayer(c));
-  capasBorde.forEach((c, i) => i === n - 1 ? c.addTo(map) : map.removeLayer(c));
+  capasBorde.forEach((c, i) => (D.fuego ? i < n : i === n - 1) ? c.addTo(map) : map.removeLayer(c));
 }
 
 const capaRutas = L.layerGroup().addTo(map);
@@ -567,6 +624,7 @@ function irA(t) {
   for (const k of ['salvo', 'calle', 'riesgo']) document.getElementById('b-' + k).style.width = (100 * s[k] / D.total) + '%';
   contMomentos.querySelectorAll('.momento').forEach(d => d.classList.toggle('pasado', EVENTOS[+d.dataset.i].t <= tau));
   dibujarAmenaza(tau);
+  actualizarFuego(tau);
   dibujarCierres(tau);
   dibujarGente(ocSuavizada(tau));
   dibujarPlan(tau);
