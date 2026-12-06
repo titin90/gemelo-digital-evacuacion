@@ -57,6 +57,19 @@ def test_por_sector_y_sin_ruta_queda_none():
     assert m['S'] is None
 
 
+def test_sectores_con_el_mismo_rumbo_se_distinguen():
+    gemelo = {'sectores': [{'id': 'N', 'nombre': 'Norte · salida por Lautaro'},
+                           {'id': 'N2', 'nombre': "Norte · salida por Augusto D'Halmar"}],
+              'destinos': [DESTINO]}
+    catalogo = {'modos': {'a_pie': [
+        {'id': 'r1', 'sector': 'N', 'destino': 'liceo', 'tramos': [_tramo('Millaray', 100)]},
+        {'id': 'r2', 'sector': 'N2', 'destino': 'liceo', 'tramos': [_tramo('Millaray', 100)]},
+    ]}}
+    m = mensajes_por_sector(gemelo, catalogo)
+    assert m['N'].startswith('EVACUAR SECTOR NORTE LAUTARO POR')
+    assert m['N2'].startswith('EVACUAR SECTOR NORTE AUGUSTO D HALMAR POR')
+
+
 def test_asignacion_explicita_manda():
     gemelo = {'sectores': [SECTOR], 'destinos': [DESTINO]}
     catalogo = {'modos': {'a_pie': [
