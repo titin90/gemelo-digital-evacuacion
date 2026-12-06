@@ -114,6 +114,22 @@
   .item span { display: block; font-size: 21px; color: #334155; margin-top: 6px; line-height: 1.42; }
   .fuentes { columns: 2; column-gap: 56px; margin-top: 34px; font-size: 21px; line-height: 1.45; color: #334155; }
   .fuentes p { break-inside: avoid; margin-bottom: 14px; }
+  .rivales { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin-top: 48px; }
+  .rival { border: 1px solid var(--line); border-radius: 16px; padding: 34px 34px 38px; display: flex; flex-direction: column; }
+  .rival .logo { height: 72px; display: flex; align-items: center; }
+  .rival .logo img { max-height: 52px; max-width: 100%; }
+  .rival .pais { font-size: 16px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--mut); margin-top: 26px; }
+  .rival p { font-size: 23px; line-height: 1.42; color: #334155; margin-top: 12px; }
+  .rival.nuestro { background: var(--navy); border-color: var(--navy); }
+  .rival.nuestro .pais { color: #9fb3cc; }
+  .rival.nuestro p { color: #e2e8f0; }
+  .negocio { margin-top: 64px; }
+  .negocio .rival { padding-top: 40px; min-height: 360px; }
+  .negocio .pais { margin-top: 0; }
+  .negocio h2 { font-size: 34px; font-weight: 700; color: var(--navy); margin-top: 14px; }
+  .negocio .nuestro h2 { color: #fff; }
+  .rival.nuestro .logo { color: #fff; font-size: 44px; font-weight: 700; letter-spacing: -.02em; gap: 14px; }
+  .rival.nuestro .logo svg { width: 52px; height: 52px; }
   .sms { font-family: ui-monospace, Menlo, monospace; background: #0f172a; color: #e2e8f0; border-radius: 8px;
     padding: 8px 12px; font-size: 15px; display: inline-block; margin-top: 8px; }
 
@@ -157,14 +173,14 @@
   </section>
 
   <!-- 3 · Consecuencias -->
-  <section class="lamina centrada" data-notas="138 personas murieron. / Más de mil millones de dólares en pérdidas. // Y la alerta que llegó solo decía: evacúe.">
+  <section class="lamina centrada" data-notas="138 personas murieron. / 15.500 viviendas siniestradas. // Y la alerta que llegó solo decía: evacúe.">
     <div class="rotulo">2 y 3 de febrero de 2024</div>
     <h1>Lo que costó</h1>
     <div class="consecuencias">
       <div class="cifra" style="--c:var(--red)"><div class="valor">138</div><div class="que">personas fallecidas</div></div>
-      <div class="cifra" style="--c:var(--navy)"><div class="valor">US$ 1.000</div><div class="que">millones en pérdidas económicas</div></div>
+      <div class="cifra" style="--c:var(--navy)"><div class="valor">15.500</div><div class="que">viviendas siniestradas</div></div>
     </div>
-    <div class="pie">Fuente: CLAPES UC</div>
+    <div class="pie">Fallecidos: CLAPES UC · Viviendas: CIGIDEN</div>
   </section>
 
   <!-- 4 · Dos respuestas -->
@@ -255,6 +271,26 @@
   </section>
 
   <!-- Anexos -->
+  <section class="lamina anexo" data-notas="Respaldo para preguntas sobre competencia. Ladris y Genasys son socios desde 2023: Genasys ofrece el modelado de evacuación de Ladris dentro de su plataforma.">
+    <div class="rotulo">Anexo · competencia</div>
+    <h1>Qué existe y qué agrega Ruteo</h1>
+    <div class="rivales">
+      <div class="rival"><div class="logo"><img src="logo-ladris.png" alt="Ladris"></div><div class="pais">Ladris · EE.UU.</div><p>Simula los tiempos de evacuación y la congestión vial.</p></div>
+      <div class="rival"><div class="logo"><img src="logo-genasys.svg" alt="Genasys"></div><div class="pais">Genasys Protect · EE.UU.</div><p>Organiza la evacuación por zonas y la conecta con las alertas.</p></div>
+      <div class="rival nuestro"><div class="logo"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#fff"/><path d="M8 24 L8 17 Q8 14 11 14 L20 14 Q23 14 23 11 L23 9" fill="none" stroke="#1e3a5f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="24" r="2.6" fill="#f59e0b"/><circle cx="23" cy="8.5" r="3.4" fill="#16a34a" stroke="#fff" stroke-width="1.6"/></svg>Ruteo</div><div class="pais">Chile</div><p>Pensado para los cerros chilenos: pasajes, escaleras, pendiente y campamentos. Tiempos de salida contrastados con los celulares del incendio de 2024. Deja los mensajes SAE listos para SENAPRED.</p></div>
+    </div>
+    <div class="pie">Logos de ladris.com y genasys.com.</div>
+  </section>
+
+  <section class="lamina anexo" data-notas="Respaldo para preguntas sobre el modelo de negocios.">
+    <div class="rotulo">Anexo · modelo de negocios</div>
+    <h1>Cómo llega Ruteo a cada región</h1>
+    <div class="rivales negocio">
+      <div class="rival"><div class="pais">Cómo entra</div><h2>Piloto y licencia</h2><p>Partimos con un piloto en convenio con SENAPRED y después pasamos a una licencia anual por región.</p></div>
+      <div class="rival"><div class="pais">Quién paga</div><h2>Fondos públicos</h2><p>Se financia con fondos públicos de innovación o de los gobiernos regionales.</p></div>
+      <div class="rival nuestro"><div class="pais">Qué medimos</div><h2>Personas fuera de riesgo</h2><p>El valor está en el bienestar, no en las ganancias: medimos cuántas personas dejan de estar en riesgo.</p></div>
+    </div>
+  </section>
   <section class="lamina anexo" data-notas="Lámina de respaldo para preguntas. No se presenta en el pitch.">
     <div class="rotulo">Anexo</div>
     <h1>Fuentes</h1>
