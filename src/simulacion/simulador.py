@@ -39,6 +39,8 @@ DEFAULT_PARAMS = {
     'convergencia': {'activa': True, 'umbral_margen': 10, 'rutas_plan': 3, 'histeresis': True, 'cada_min': 1},
     # {sector: minutos desde la alerta en que el fuego queda a la distancia de salida; None = sin datos}
     'llegada_fuego_sector': None,
+    # {sector_id: {pct_sale_antes, pct_no_sale, pct_obedece, tiempo_salida, proporcion_auto_pie}}: sobrescribe los globales en ese sector
+    'comportamiento_por_sector': {},
 }
 
 # Capacidad estándar por tramo (personas/min) según tipo de vía y modo
@@ -131,6 +133,7 @@ class Grupo:
     departed: bool = False
     fin_t: Optional[float] = None
     reparto: dict = field(default_factory=dict)
+    sector_rutas: str = ''
 
 
 @dataclass
@@ -431,22 +434,37 @@ class Simulador:
     # ---- inicialización ----
     def _inicializar_grupos(self, rng):
         p = self.parametros
-        pct_obedece = p['pct_obedece']
-        pct_antes = p['pct_sale_antes']
-        pct_no_sale = p['pct_no_sale']
-        auto_frac = p['proporcion_auto_pie']
-        if isinstance(auto_frac, dict):
-            auto_frac = auto_frac.get('auto', 0.3)
         pct_presentes = float(p.get('pct_presentes', 1.0))
         llegada = p.get('llegada_fuego_sector')
+        comportamiento_por_sector = p.get('comportamiento_por_sector') or {}
 
         grupos = []
         sectores = self.catalogo.get('sectores', {})
         for sector_id, sector in sectores.items():
+            if isinstance(sector, dict):
+                sector_rutas = sector.get('rutas_de') or sector_id
+            else:
+                sector_rutas = sector_id
+            if sector_rutas not in sectores:
+                raise ValueError(
+                    f'sector {sector_id} usa rutas de {sector_rutas}, que no está en el catálogo')
+            ps = {**p, **comportamiento_por_sector.get(sector_id, {})}
+            pct_obedece = ps['pct_obedece']
+            pct_antes = ps['pct_sale_antes']
+            pct_no_sale = ps['pct_no_sale']
+            auto_frac = ps['proporcion_auto_pie']
+            if isinstance(auto_frac, dict):
+                auto_frac = auto_frac.get('auto', 0.3)
             poblacion = sector.get('poblacion', 0) if isinstance(sector, dict) else 0
             poblacion *= pct_presentes
             if poblacion <= 0:
                 continue
+            valor = None
+            if llegada is not None:
+                if sector_id in llegada:
+                    valor = llegada[sector_id]
+                else:
+                    valor = llegada.get(sector_rutas)
             for modo, frac in (('auto', auto_frac), ('pie', 1.0 - auto_frac)):
                 if frac <= 0:
                     continue
@@ -455,7 +473,6 @@ class Simulador:
                     continue
                 # sale antes de la alerta: un grupo, sin ruta asignada por obedecer
                 pre = pop_modo * pct_antes
-                valor = llegada.get(sector_id) if llegada is not None else None
                 pre_tiempo = None
                 if pre > 0:
                     if llegada is None:
@@ -463,9 +480,10 @@ class Simulador:
                     elif isinstance(valor, (int, float)) and valor < 0:
                         pre_tiempo = float(valor)
                 if pre_tiempo is not None:
-                    ruta = self._ruta_asignada(sector_id, modo, False)
+                    ruta = self._ruta_asignada(sector_rutas, modo, False)
                     ruta_id = ruta.get('id', '') if ruta else ''
-                    grupos.append(Grupo(sector_id, modo, pre, pre_tiempo, False, ruta_id))
+                    grupos.append(Grupo(sector_id, modo, pre, pre_tiempo, False, ruta_id,
+                                        sector_rutas=sector_rutas))
                     pre_no_usado = 0.0
                 else:
                     # Sin fuego a la distancia antes de la alerta: la población
@@ -482,23 +500,26 @@ class Simulador:
                         pop_al = al * frac_obedece
                         if pop_al <= 0:
                             continue
-                        ruta = self._ruta_asignada(sector_id, modo, obedece)
+                        ruta = self._ruta_asignada(sector_rutas, modo, obedece)
                         ruta_id = ruta.get('id', '') if ruta else ''
-                        tiempos = _tiempos_salida(rng, p)
+                        tiempos = _tiempos_salida(rng, ps)
                         n = len(tiempos)
                         for tiempo_salida in tiempos:
                             if valor_fuego is None or pre_no_usado <= 0 or tiempo_salida <= valor_fuego:
                                 grupos.append(Grupo(sector_id, modo, pop_al / n, tiempo_salida,
-                                                    obedece, ruta_id))
+                                                    obedece, ruta_id, sector_rutas=sector_rutas))
                             else:
                                 grupos.append(Grupo(sector_id, modo, pop_base * frac_obedece / n,
-                                                    tiempo_salida, obedece, ruta_id))
+                                                    tiempo_salida, obedece, ruta_id,
+                                                    sector_rutas=sector_rutas))
                                 grupos.append(Grupo(sector_id, modo, pre_no_usado * frac_obedece / n,
-                                                    valor_fuego, obedece, ruta_id))
+                                                    valor_fuego, obedece, ruta_id,
+                                                    sector_rutas=sector_rutas))
                 # no sale: un grupo, sin ruta
                 no_sale = pop_modo * pct_no_sale
                 if no_sale > 0:
-                    grupos.append(Grupo(sector_id, modo, no_sale, float('inf'), False, ''))
+                    grupos.append(Grupo(sector_id, modo, no_sale, float('inf'), False, '',
+                                        sector_rutas=sector_rutas))
         return grupos
 
     def _ruta_de(self, ruta_id):
@@ -535,7 +556,7 @@ class Simulador:
         """Resto de ruta del catálogo desde u, o el camino más rápido en el grafo."""
         g = self._grupos[grupo]
         modo = g.modo
-        sector = g.sector
+        sector = g.sector_rutas
         mejor_total = None
         mejor_resto = None
         for ruta in self.catalogo.get('rutas', []):
@@ -631,7 +652,7 @@ class Simulador:
                 for g in grupos:
                     if g.departed or not math.isfinite(g.tiempo_salida):
                         continue
-                    k = (g.sector, g.modo)
+                    k = (g.sector_rutas, g.modo)
                     demanda[k] = demanda.get(k, 0.0) + g.tamano
                     ultimo[k] = max(ultimo.get(k, float('-inf')), g.tiempo_salida)
                 ctx_demanda = {}
@@ -672,7 +693,7 @@ class Simulador:
                     g.departed = True
                     asignacion = None
                     if g.obedece_ruta and conv_activa and g.tiempo_salida >= 0:
-                        asignacion = self.asignacion.get((g.sector, g.modo))
+                        asignacion = self.asignacion.get((g.sector_rutas, g.modo))
                     if asignacion:
                         mejor_rid = None
                         mejor_f = -1.0
@@ -783,6 +804,13 @@ class Simulador:
 
         colas_fin = dict(n_fin)
 
+        sectores_catalogo = self.catalogo.get('sectores', {})
+        personas_en_riesgo_campamentos = sum(
+            en_riesgo.get(sid, 0.0)
+            for sid, s in sectores_catalogo.items()
+            if isinstance(s, dict) and s.get('campamento')
+        )
+
         no_terminaron = any(g.departed and g.fin_t is None for g in grupos)
         tiempo_evacuacion = duracion if no_terminaron else (max(fin_ts) if fin_ts else float(duracion))
 
@@ -800,6 +828,7 @@ class Simulador:
         return {
             'personas_en_riesgo_por_sector': en_riesgo,
             'personas_evacuadas_por_sector': evacuados,
+            'personas_en_riesgo_campamentos': personas_en_riesgo_campamentos,
             'personas_pendientes_por_sector': pendientes,
             'personas_no_salieron_por_sector': no_salieron,
             'tiempo_evacuacion': tiempo_evacuacion,
