@@ -4,7 +4,7 @@
 
 Reemplaza los valores de relleno del gemelo por datos reales. Hoy el grafo usa el bbox de Nominatim, los sectores son 4 cuadrantes con 300 personas fijas, los destinos son 3 puntos inventados de capacidad 1000 y no hay pendiente. Corresponde a los puntos 3, 4 y 7 de `docs/conclusiones-datos.md`.
 
-**Archivos propios:** `src/gemelo/grafo.py`, `src/generador/rutas.py`, `scripts/filter_pbf.py`, `scripts/build_grafo.py`, `scripts/area_grafo.py`, `scripts/dem.py`, `scripts/poblacion_*.py`, `src/poblacion/`, `insumos/zona_evacuacion.geojson`, `insumos/area_grafo.geojson`, `insumos/destinos.geojson`, `insumos/sectores.geojson`, `data/README.md`. En `src/config/escenario.py` y `scenarios/ejemplo_vina_2024.json`, solo tus zonas (ver el plan).
+**Archivos propios:** `src/gemelo/grafo.py`, `src/gemelo/sectores.py`, `src/generador/rutas.py`, `scripts/filter_pbf.py`, `scripts/build_grafo.py`, `scripts/area_grafo.py`, `scripts/dem.py`, `scripts/poblacion_*.py`, `src/poblacion/`, `insumos/zona_evacuacion.geojson`, `insumos/area_grafo.geojson`, `insumos/destinos.geojson`, `insumos/sectores.geojson`, `data/README.md`. En `src/config/escenario.py` y `scenarios/ejemplo_vina_2024.json`, solo tus zonas (ver el plan).
 
 **Entrega a otros flujos:** `gemelo.json` con el formato de la interfaz I2 (A lo consume); scripts que aceptan `--zona` y `--salida-dir` (C los usa para el aluvión, interfaz I3).
 
@@ -14,7 +14,7 @@ Reemplaza los valores de relleno del gemelo por datos reales. Hoy el grafo usa e
 | --- | --- | --- | --- |
 | B0 | Insumos manuales: zona de evacuación (H1), 3 destinos (H2), probar Censo 2017 (H6) | — | Hecho (H1 y H2: propuesta por validar en el mapa) |
 | B1 | Área del grafo = zona + 1,5 km; filtrado por polígono; grafos por caso | B0 (zona); se programa antes con datos sintéticos | Hecho |
-| B2 | Sectores automáticos por salida del cerro; destinos con capacidad y sumideros | B1, B3 | Pendiente |
+| B2 | Sectores automáticos por salida del cerro; destinos con capacidad y sumideros | B1, B3 | Hecho (por validar en el mapa) |
 | B3 | Población por manzana o por edificio, repartida en nodos | B1 | Hecho (Censo 2017) |
 | B4 | Pendiente: DEM, Tobler a pie, factor en autos, escaleras, tiempo por sentido | B1 | Pendiente |
 
@@ -83,6 +83,22 @@ P4-M2, P4-M3, P4-S2 y P4-S3.
 5. **`gemelo.json`** (interfaz I2): cada sector con `id`, `nombre`, `centro` (`[lat, lon]`), `poblacion`, `polygon` (WKT, envolvente de sus nodos) y `nodos`. Destinos y sumideros juntos en `destinos`, con `tipo`.
 6. **Generador**: por cada sector, rutas a los 3 destinos físicos y a los **2 sumideros más cercanos**. No a todos, para que el catálogo no crezca de más.
 7. **Tests**: grafo sintético con una zona cuadrada, 3 salidas y 2 sumideros; comprobar la asignación de nodos a salidas, la fusión hasta N sectores, la capacidad = área / 2 y la detección de sumideros.
+
+### Resultado de B2 (2026-12-06)
+
+- `src/gemelo/sectores.py` (nuevo): destinos físicos, sumideros, salidas del cerro, sectores automáticos, ajuste manual y elección de destinos por sector.
+- Con los datos reales (grafos de la prueba de B1, población de B3):
+  - **NE**, salida por Millaray: 5.051 personas en 207 nodos.
+  - **E**: 2.287 personas en 82 nodos (la salida es una vía sin nombre).
+  - **S**, salida por Camino Troncal: 2.142 personas en 61 nodos.
+  - **SO**, salida por Darwin: 2.196 personas en 54 nodos.
+  - 3 destinos físicos y 10 sumideros; 38 rutas en auto y 40 a pie, ninguna con error. La simulación corre de punta a punta.
+  - Mapa para revisar: `Documentos/b2_sectores_destinos.html` (fuera del repo).
+- **Cambio de criterio en los sumideros:** son las aristas de vía principal que cruzan el borde del área **hacia afuera y en el sentido del tránsito**, y el sumidero va en el extremo más cercano al borde (a ≤ 100 m). El criterio de la tarea («el vecino está más cerca de la zona») tomaba calles que bordean el área (4 sumideros seguidos en Las Azucenas) y la pista de entrada de vías dobles (4 rutas en auto sin camino). Las Azucenas todavía da 2 sumideros, a ~230 m, porque cruza el borde dos veces.
+- Sectores nombrados por el rumbo de su salida desde el centro de la zona (`N`, `NE`, …; `S2` si se repite). El `centro` es el nodo del sector más cercano al centroide ponderado por población: es el origen de las rutas.
+- `gemelo.json` agrega `sectores[*].salida`, `sectores_origen` (`automatico`, `manual` o `cuadrantes`) y `salidas_cerro`, y deja `version` en `1.1.0`. Ninguna clave existente cambió de nombre.
+- `m2_por_persona_destino: 2` al final de `poblacion`, en `escenario.py` y en `ejemplo_vina_2024.json`. `construir_gemelo` lo lee de los defaults del escenario.
+- La capacidad de los destinos todavía no la usa el simulador (flujo A). Además, sale del área del predio completo: falta medir el espacio libre (B0).
 
 ## B3 · Población
 

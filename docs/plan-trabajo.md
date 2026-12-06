@@ -53,7 +53,7 @@ Cada archivo tiene un solo flujo dueño. Si necesitas cambiar un archivo de otro
 | Archivos | Dueño |
 | --- | --- |
 | `src/convergencia/`, `src/simulacion/simulador.py`, `src/simulacion/tramos.py`, `app/main.py`, `src/gemelo/adapter.py`, `src/amenaza/cierres.py`, `src/amenaza/llegada.py`, `scripts/cierres_desde_isocronas.py`, `scripts/contrato_cierres_goes.py`, `src/intervenciones/` | A |
-| `src/gemelo/grafo.py`, `src/generador/rutas.py`, `scripts/filter_pbf.py`, `scripts/build_grafo.py`, `scripts/area_grafo.py`, `scripts/dem.py`, `scripts/poblacion_*.py`, `scripts/download_censo.py`, `src/poblacion/`, `insumos/zona_evacuacion.geojson`, `insumos/area_grafo.geojson`, `insumos/destinos.geojson`, `insumos/sectores.geojson`, `data/README.md` | B |
+| `src/gemelo/grafo.py`, `src/gemelo/sectores.py`, `src/generador/rutas.py`, `scripts/filter_pbf.py`, `scripts/build_grafo.py`, `scripts/area_grafo.py`, `scripts/dem.py`, `scripts/poblacion_*.py`, `src/poblacion/`, `insumos/zona_evacuacion.geojson`, `insumos/area_grafo.geojson`, `insumos/destinos.geojson`, `insumos/sectores.geojson`, `data/README.md` | B |
 | `src/amenaza/aluvion.py`, `scripts/cierres_aluvion.py`, `scenarios/aluvion_2026.json`, `src/campamentos/`, `insumos/perimetro_2024.geojson`, `insumos/isocronas_2024.geojson`, `insumos/*aluvion*.geojson`, `insumos/campamentos.geojson`, `docs/producto.md`, `docs/lo-que-falta.md`, `docs/conclusiones-datos.md` | C |
 | `tests/test_<tema>.py` | Quien lo crea. No edites tests de otro flujo. `tests/test_comportamiento.py` y `tests/test_simulacion.py` son de A; `tests/test_grafo_dirigido.py` es de B |
 
@@ -89,7 +89,7 @@ Son los acuerdos que permiten trabajar sin esperarse. **No se cambian sin avisar
 4. **Antes de integrar** (cuando se termina el flujo o una subtarea que otro necesita):
    ```bash
    git fetch && git merge origin/main
-   uv run --no-project --python 3.12 --with osmnx --with pytest python -m pytest tests -q
+   uv run --no-project --python 3.12 --with osmnx --with osmium --with pytest python -m pytest tests -q
    ```
    Con los tests en verde, se abre un pull request a `main` y otra persona del equipo lo revisa.
 5. **Merge** con merge commit (sin squash), para conservar el detalle por subtarea.

@@ -12,7 +12,7 @@ Datos descargados o generados; no versionados.
 | `poblacion_nodos.json` | `python -m src.generador.rutas` (vía `construir_gemelo`) | Personas por nodo a pie: manzanas de la zona repartidas entre los nodos a ≤ 15 m (P3-M2) |
 | `goes_fdc_vina_2024.csv` | `scripts/goes_fdc.py` | Detecciones de fuego GOES-16 (2 feb 2024) |
 | `cierres_vina_2024.json` | `scripts/contrato_cierres_goes.py` | Contrato de cierres del fuego 2024 |
-| `gemelo.json` | `python -m src.generador.rutas` | Gemelo: sectores, destinos y metadatos de grafos |
+| `gemelo.json` | `python -m src.generador.rutas` | Gemelo: sectores por salida del cerro, destinos físicos y sumideros, salidas, población y metadatos de grafos (interfaz I2) |
 | `catalogo_rutas.json` | `python -m src.generador.rutas` | Catálogo de rutas por modo |
 
 Los insumos dibujados a mano (polígonos, isócronas, destinos) no van aquí: van en `insumos/`, que sí se versiona.
@@ -38,7 +38,12 @@ python scripts/contrato_cierres_goes.py
 python -m src.generador.rutas
 ```
 
-El bbox de sectores y destinos del gemelo sale de `insumos/zona_evacuacion.geojson` (`src/gemelo/grafo.py::bbox_zona`). La población de cada sector es la suma de sus nodos, a partir de `poblacion_2017.geojson`; sin ese archivo, cada sector queda con 300 personas (placeholder) y el script lo avisa. `gemelo.json` registra la fuente en `poblacion.fuente`.
+Cómo arma el gemelo `construir_gemelo` (`src/gemelo/grafo.py` y `src/gemelo/sectores.py`):
+
+- **Población:** se reparte por nodo desde `poblacion_2017.geojson`. Sin ese archivo, cada sector queda con 300 personas (placeholder) y el script lo avisa. La fuente queda en `poblacion.fuente`.
+- **Destinos:** los de `insumos/destinos.geojson`, con capacidad = `area_m2` / `m2_por_persona_destino` (2). A eso se suman los **sumideros** (`tipo: "sumidero"`, `capacidad: null`): vías principales que cruzan hacia afuera el borde de `insumos/area_grafo.geojson`, en el sentido del tránsito.
+- **Sectores:** se agrupan por la primera salida del cerro de la ruta más rápida a pie, hasta 4 sectores. Si existe `insumos/sectores.geojson`, manda ese ajuste manual. Sin zona, quedan los cuadrantes del bbox. `sectores_origen` dice cuál se usó.
+- **Rutas:** el generador arma, por sector, rutas a todos los destinos físicos y a los 2 sumideros más cercanos.
 
 ### Otro caso: aluvión 2026
 

@@ -71,6 +71,7 @@ class Escenario:
             "autos_por_hogar": 1.5,
             "destinos_activos": [],
             "capacidad_destinos": {},
+            "m2_por_persona_destino": 2,  # P4-S2: capacidad de un destino = área / 2 m²
         }
 
     @staticmethod
