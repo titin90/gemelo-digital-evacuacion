@@ -17,7 +17,7 @@ Consigue los insumos que el código de los otros flujos va a usar (perímetro e 
 | C1 | Perímetro e isócronas 2024; preguntar por los datos GOES | — | Borrador hecho: falta revisión a mano, H8 y validar con A2 |
 | C2 | Documentación al día (tabla de supuestos en `producto.md`) | — | Hecho |
 | C3 | Aluvión: insumos, cierres escalonados, escenario | Código: —. Datos: B1 y B3 en `main` | Código, tests y escenario hechos; insumos en borrador (revisar la boca); faltan los datos (I-3) |
-| C4 | Campamentos: insumos y módulo de población por sector | Código: —. Datos: B2 y B3 | Pendiente |
+| C4 | Campamentos: insumos y módulo de población por sector | Código: —. Datos: B2 y B3 | Catastro de Minvu descargado, módulo y tests hechos; faltan las huellas (B3) para 14 campamentos sin hogares y los sectores reales (B2) |
 
 C1 conviene hacerlo primero: A2 queda programado con datos sintéticos y espera estas isócronas para la corrida real.
 
@@ -76,11 +76,14 @@ Punto 8 (P8-M1, P8-M2, P8-S1, P8-L1).
    - Catastro de campamentos de Minvu o TECHO, **máximo 15 min**. Si trae polígonos con número de familias, recórtalos a la zona → `insumos/campamentos.geojson` con `familias`.
    - Si no hay catastro (~20 min): en una imagen anterior a febrero de 2024, dibuja los asentamientos de trazado irregular dentro de la zona → `insumos/campamentos.geojson` sin `familias`.
    - Si tampoco se puede, anota «no disponible» en este archivo: la app mantiene el aviso de A4 y no hay más trabajo.
+
+     > **Resultado (2026-12-06):** hay catastro. Minvu publica los polígonos con hogares en GeoIDE; `scripts/campamentos_minvu.py` descarga el de 2024 y deja 69 campamentos en la zona (detalle en `docs/conclusiones-datos.md`, punto 8, «Cómo se ejecutó»).
 2. **`src/campamentos/campamentos.py`** (nuevo; interfaz I5):
    - `leer_campamentos(path, personas_por_vivienda=3.1, huellas=None)` → lista de `{'poligono', 'personas'}`. `personas = familias × 3,1`; sin `familias`, cuenta las huellas de edificios (B3) dentro del polígono × 3,1.
    - `campamentos_por_sector(gemelo, campamentos) -> {sector_id: personas}`: reparte las personas de cada campamento según el área de intersección con el polígono de cada sector de `gemelo.json`.
    - `nodos_en_campamentos(grafo, campamentos) -> set`: nodos dentro de algún polígono.
-3. **Script** `python -m src.campamentos.campamentos --gemelo data/gemelo.json --campamentos insumos/campamentos.geojson --salida data/campamentos_por_sector.json`. A5 lee ese archivo.
+3. **Script** `python -m src.campamentos.campamentos --gemelo data/gemelo.json --campamentos insumos/campamentos.geojson --salida data/campamentos_por_sector.json`. A5 lee ese archivo: `{"personas_por_sector": {sector_id: personas}, "total", "personas_por_vivienda", "campamentos", "huellas", "sin_dato": [nombres]}`. `--huellas` es `data/poblacion_edificios.geojson` (B3) por defecto; si no existe, los campamentos sin `familias` quedan en 0 y salen en `sin_dato`.
+   - `campamentos_por_sector` y `nodos_en_campamentos` aceptan la lista de `leer_campamentos` o la ruta del GeoJSON (como dice I5 en `docs/plan-trabajo.md`); `gemelo` puede ser el dict o la ruta.
 4. **Tests**: un campamento que cae mitad en cada uno de dos sectores reparte 50/50; uno sin `familias` usa las huellas; `nodos_en_campamentos` con un grafo sintético.
 
 ## Al terminar el flujo

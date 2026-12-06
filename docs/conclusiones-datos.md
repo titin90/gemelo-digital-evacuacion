@@ -15,7 +15,7 @@ Cómo se usa: se agrega una sección por punto a medida que se revisa. La secci�
 | 5 | Valores «a calibrar» | Método definido, sin ejecutar | Supuestos declarados con control de 75 min; salida en curva en S (Weibull); salida espontánea por distancia al fuego; 3 escenarios de comportamiento |
 | 6 | Aluvión Las Condes (8 oct 2026) | Método definido, sin ejecutar | Pipeline completo simplificado; cierres escalonados aguas abajo a 3 m/s desde 16:50; prensa + cauce; barrido 16:00–17:00 |
 | 7 | Elevación (DEM 30 m) | Método definido, sin ejecutar | Copernicus GLO-30 (plan B SRTM); Tobler a pie; factor leve en autos; escaleras a 0,5 m/s |
-| 8 | Campamentos | Método definido, sin ejecutar | Catastro Minvu/TECHO (15 min) → polígonos desde imagen satelital → límite declarado; escenario pesimista; cifra aparte |
+| 8 | Campamentos | Ejecutado (paso A) | Catastro Minvu 2024 desde GeoIDE: 69 campamentos en la zona, 55 con hogares; los demás, por huellas. Es un piso: unos 1.200 hogares en la zona quemada frente a 2.175 viviendas afectadas |
 
 ---
 
@@ -467,6 +467,18 @@ Dentro de los campamentos se aplica por defecto el **escenario pesimista** del p
 
 Junto al total de personas en riesgo se muestra la cifra de personas en riesgo en campamentos, o el aviso del paso D.
 
+### Cómo se ejecutó (2026-12-06)
+
+El paso A bastó: Minvu publica los polígonos del Catastro Nacional de Campamentos, con número de hogares, en su servicio GeoIDE (ArcGIS REST, público; capas 2011, 2019, 2022, 2024 y 2026). `scripts/campamentos_minvu.py` los descarga y escribe `insumos/campamentos.geojson`.
+
+| Decisión | Lo que se hizo | Por qué |
+| --- | --- | --- |
+| Qué catastro | 2024 por defecto (`--capa 2022` como alternativa) | El 2022 es el último anterior al incendio, pero le faltan 6 campamentos de Viña que están dentro de la zona quemada. El 2024 los agrega; Minvu dijo después del incendio que había 6 polígonos afectados en Viña fuera del catastro. Para los campamentos que vienen del 2022, el 2024 conserva los mismos hogares |
+| Qué campamentos | Los de Viña del Mar y Quilpué que tocan el perímetro quemado + 500 m o el bbox de `gemelo.json`: 69 (48 con el catastro 2022) | Los polígonos se guardan enteros; `campamentos_por_sector` cuenta solo la parte dentro de cada sector |
+| Población | `familias` = hogares del catastro × 3,1. Hay 55 con hogares (5.814 en total). Los 14 restantes, nuevos en 2024 e identificados por el INE, vienen con 0 hogares y se cuentan con huellas de edificios cuando existan (B3); mientras tanto quedan en 0 y se avisa | P8-M1 |
+
+Contraste: en la zona quemada de Viña, los hogares del catastro (ponderados por la fracción quemada de cada polígono) suman unos 1.200, frente a las 2.175 viviendas de campamento afectadas que informó el municipio. El catastro es un piso (P8-L2).
+
 ### Entregables
 
 | Archivo | Lo produce | Contenido |
@@ -536,6 +548,7 @@ Lista para trasladar a la documentación general. Cada entrada lleva el punto de
 | P8-M3 | 8 | Método | La plataforma muestra aparte las personas en riesgo que viven en campamentos, o un aviso si no se modelaron. |
 | P8-S1 | 8 | Supuesto | La población de campamentos se comporta por defecto según el escenario pesimista del punto 5 (editable). |
 | P8-L1 | 8 | Límite | Si no hay catastro ni polígonos confiables, el modelo no representa a la población de campamentos, que concentró la mayoría de las víctimas de 2024. |
+| P8-L2 | 8 | Límite | Los hogares del catastro de Minvu son un piso: en la zona quemada de Viña suman unos 1.200, frente a 2.175 viviendas de campamento afectadas según el municipio. |
 
 ---
 
