@@ -235,6 +235,26 @@ def _estilo(fig, altura):
     return fig
 
 
+def grafico_comparacion(barrido_a, barrido_b, escenario, total, pct_obedece):
+    """% en riesgo por hora de alerta: cada uno por la más rápida contra las rutas del sistema."""
+    inicio, fin = _hora_a_min(escenario.inicio), _hora_a_min(escenario.fin)
+    fig = go.Figure()
+    for serie, nombre, color, dash in ((barrido_a, 'Cada uno por la ruta más rápida', C_RI, 'dot'),
+                                      (barrido_b, f'Rutas del sistema (las sigue el {pct(pct_obedece)})', C_NAVY, None)):
+        fig.add_trace(go.Scatter(
+            x=[h for h, _ in serie], y=[100 * r / total for _, r in serie], name=nombre,
+            mode='lines+markers', line=dict(color=color, width=2.5, dash=dash), marker=dict(size=6, color=color),
+            customdata=[[_min_a_hora(h), miles(r)] for h, r in serie],
+            hovertemplate=f'{nombre}<br>Alerta a las %{{customdata[0]}}: <b>%{{y:.0f}} %</b> '
+                          '(%{customdata[1]} personas)<extra></extra>'))
+    fig.add_vline(x=_hora_a_min(escenario.hora_alerta), line_color=C_MUT, line_width=1, line_dash='dash')
+    ticks = list(range(inicio, fin + 1, 10))
+    fig.update_xaxes(title='Hora de emisión de la alerta', range=[inicio - 2, fin + 2],
+                     tickvals=ticks, ticktext=[_min_a_hora(t) for t in ticks])
+    fig.update_yaxes(title='Población en riesgo', range=[0, 100], ticksuffix=' %')
+    return _estilo(fig, 380)
+
+
 def grafico_alerta(barrido, escenario, total, etiqueta_alerta):
     """% de la población en riesgo según la hora en que se emite la alerta."""
     inicio, fin = _hora_a_min(escenario.inicio), _hora_a_min(escenario.fin)
@@ -567,11 +587,14 @@ def main():
                                             json.dumps(parametros_barrido, sort_keys=True), horas_json,
                                             escenario.inicio, escenario.fin, _minutos(escenario.paso))
                 st.write("Comparación con la ruta más rápida")
+                barrido_a = _barrido_cacheado(grafos, catalogo_sim, escenario.caso, json.dumps(cierres, sort_keys=True),
+                                              json.dumps({**parametros_barrido, 'pct_obedece': 0.0}, sort_keys=True),
+                                              horas_json, escenario.inicio, escenario.fin, _minutos(escenario.paso))
                 comparacion = comparar_escenarios(grafos, catalogo_sim, cierres, parametros, semilla=42)
                 estado.update(label=f"Simulación lista ({time.time() - t0:.0f} s)", state='complete')
             st.session_state['corrida'] = dict(
                 firma=firma, caso=escenario_nombre, comportamiento=comportamiento, resultado=resultado,
-                barrido=barrido, comparacion=comparacion, cierres=cierres, segundos=time.time() - t0)
+                barrido=barrido, barrido_a=barrido_a, comparacion=comparacion, cierres=cierres, segundos=time.time() - t0)
         except Exception as e:
             st.error(f"Error en la simulación: {e}")
 
@@ -635,10 +658,26 @@ def main():
         mensajes_sae(resultado, gemelo, catalogo, rutas)
 
     with tab_comp:
-        st.markdown(f'<p class="intro">Misma alerta ({escenario.hora_alerta}) y mismos supuestos. Solo cambia si '
-                    'la población sigue la ruta que asigna el sistema o toma la más rápida por su cuenta.</p>',
-                    unsafe_allow_html=True)
+        st.markdown('<p class="intro">Mismos supuestos; solo cambia si la población sigue la ruta que asigna el '
+                    'sistema o cada uno toma la más rápida por su cuenta. El aporte de las rutas depende de la hora '
+                    'de la alerta: cuanto antes se avisa, más gente salva el plan.</p>', unsafe_allow_html=True)
+        barrido_a = corrida.get('barrido_a')
+        if barrido and barrido_a:
+            total_b = _total(resultado)
+            dif = [(h, ra - rb) for (h, ra), (_, rb) in zip(barrido_a, barrido)]
+            h_max, d_max = max(dif, key=lambda x: x[1])
+            if d_max > 0:
+                ra = dict(barrido_a)[h_max]
+                rb = dict(barrido)[h_max]
+                st.markdown(f'<p class="lectura">Con la alerta de las <b>{_min_a_hora(h_max)}</b>, las rutas del '
+                            f'sistema bajan el riesgo de <b>{pct(ra / total_b)}</b> a <b>{pct(rb / total_b)}</b>: '
+                            f'{miles(d_max)} personas menos.</p>', unsafe_allow_html=True)
+            st.plotly_chart(grafico_comparacion(barrido_a, barrido, escenario, total_b,
+                                                escenario.comportamiento['pct_obedece']),
+                            width='stretch', config={'displayModeBar': False})
         if comparacion:
+            st.markdown(f'<p class="intro">Evolución minuto a minuto con la alerta de las {escenario.hora_alerta}.</p>',
+                        unsafe_allow_html=True)
             fig_a, fig_b = figuras_lado_a_lado(comparacion)
             total = _total(comparacion['a'])
             r_a, r_b = _riesgo(comparacion['a']), _riesgo(comparacion['b'])
