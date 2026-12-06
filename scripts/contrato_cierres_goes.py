@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Crea el contrato de cierres para el caso 2024 desde GOES-16."""
+"""Crea el contrato de cierres para el caso 2024 desde GOES-16.
+
+Provisional: el método definitivo es scripts/cierres_desde_isocronas.py (tarea T06).
+"""
 import csv
 import json
 import math
@@ -8,6 +11,8 @@ from pathlib import Path
 
 import osmnx as ox
 import networkx as nx
+
+ROOT = Path(__file__).resolve().parents[1]
 
 MARGEN_M = 100
 
@@ -21,7 +26,7 @@ def haversine(lat1, lon1, lat2, lon2):
 
 def main():
     # Leer GOES-16
-    with open('data/goes_fdc_vina_2024.csv') as f:
+    with open(ROOT / 'data' / 'goes_fdc_vina_2024.csv') as f:
         rows = list(csv.DictReader(f))
 
     # Agrupar por hora
@@ -31,7 +36,7 @@ def main():
         por_hora[r['hora_local']].append((float(r['lat']), float(r['lon'])))
 
     # Cargar el grafo
-    G = ox.load_graphml('data/grafo_autos.graphml')
+    G = ox.load_graphml(ROOT / 'data' / 'grafo_autos.graphml')
 
     # Crear cierres
     cierres = []
@@ -76,7 +81,7 @@ def main():
         'closures': cierres,
     }
 
-    with open('data/cierres_vina_2024.json', 'w') as f:
+    with open(ROOT / 'data' / 'cierres_vina_2024.json', 'w') as f:
         json.dump(contrato, f, indent=2)
 
     print(f'cierres creados: {len(cierres)}')

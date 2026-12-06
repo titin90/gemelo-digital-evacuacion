@@ -3,6 +3,7 @@
 sobre Viña del Mar el 2 de febrero de 2024, de 17:00 a 20:00 hora local.
 
 Uso:  uv run scripts/goes_fdc.py [carpeta_descargas] [salida.csv]
+Por defecto escribe data/goes_fdc_vina_2024.csv.
 """
 import csv
 import re
@@ -15,6 +16,8 @@ import numpy as np
 import xarray as xr
 from pyproj import Proj
 
+ROOT = Path(__file__).resolve().parents[1]
+
 BUCKET = "https://noaa-goes16.s3.amazonaws.com"
 DAY = "2024/033"                    # 2 feb 2024 = día 033 del año
 HOURS_UTC = ["20", "21", "22"]      # 17:00 a 20:00 en Chile (UTC-3 en verano)
@@ -24,9 +27,10 @@ FIRE = {10: "procesado", 11: "saturado", 12: "nube", 13: "prob alta",
         14: "prob media", 15: "prob baja"}
 FIRE.update({k + 20: v + " (filtrado)" for k, v in list(FIRE.items())})
 
-dl = Path(sys.argv[1] if len(sys.argv) > 1 else "goes_fdc")
-out_csv = Path(sys.argv[2] if len(sys.argv) > 2 else "goes_fdc_vina_2024.csv")
+dl = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "goes_fdc"
+out_csv = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / "data" / "goes_fdc_vina_2024.csv"
 dl.mkdir(exist_ok=True)
+out_csv.parent.mkdir(parents=True, exist_ok=True)
 
 
 def keys(hour):

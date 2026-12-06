@@ -32,7 +32,7 @@ Las tareas tocan archivos compartidos (`simulador.py`, `app/main.py`), así que 
 
 | Tarea | Qué resuelve | Depende de | Estado |
 | --- | --- | --- | --- |
-| [T01](../tareas/T01-limpieza-datos.md) | Borra scripts de FIRMS; rutas de `data/` fijas; `data/README.md` | — | Pendiente |
+| [T01](../tareas/T01-limpieza-datos.md) | Borra scripts de FIRMS; rutas de `data/` fijas; `data/README.md` | — | Hecha |
 | [T02](../tareas/T02-grafo-dirigido.md) | Grafo dirigido; generador y simulador usan el mismo grafo | — | Pendiente |
 | [T03](../tareas/T03-cierres-y-reloj.md) | Cierres en la app (ambos sentidos, adelantar/atrasar, confianza mínima); barrido real del reloj de decisión | T02 | Pendiente |
 | [T04](../tareas/T04-aviso-campamentos.md) | Aviso fijo de campamentos junto al riesgo total | T03 | Pendiente |
