@@ -277,31 +277,6 @@ def grafico_comparacion(barrido_a, barrido_b, escenario, total, pct_obedece):
     return _estilo(fig, 380)
 
 
-def grafico_alerta(barrido, escenario, total, etiqueta_alerta):
-    """% de la población en riesgo según la hora en que se emite la alerta."""
-    inicio, fin = _hora_a_min(escenario.inicio), _hora_a_min(escenario.fin)
-    fig = go.Figure(go.Scatter(
-        x=[h for h, _ in barrido], y=[100 * r / total for _, r in barrido],
-        mode='lines+markers', line=dict(color=C_NAVY, width=2.5), marker=dict(size=7, color=C_NAVY),
-        fill='tozeroy', fillcolor='rgba(185,28,28,0.06)',
-        customdata=[[_min_a_hora(h), miles(r)] for h, r in barrido],
-        hovertemplate='Alerta a las %{customdata[0]}<br><b>%{y:.0f} %</b> en riesgo (%{customdata[1]} personas)<extra></extra>',
-    ))
-    fig.add_hline(y=100 * (1 - escenario.pct_objetivo), line_dash='dot', line_color=C_EV, line_width=1.5,
-                  annotation_text=f"Meta: {pct(escenario.pct_objetivo)} a salvo", annotation_position='bottom left',
-                  annotation_font_color=C_EV)
-    fig.add_vline(x=_hora_a_min(escenario.hora_alerta), line_color=C_RI, line_width=1.5,
-                  annotation_text=f"{etiqueta_alerta} · {escenario.hora_alerta}", annotation_position='top left',
-                  annotation_font_color=C_RI)
-    ticks = list(range(inicio, fin + 1, 10))
-    fig.update_xaxes(title='Hora de emisión de la alerta', range=[inicio - 2, fin + 2],
-                     tickvals=ticks, ticktext=[_min_a_hora(t) for t in ticks])
-    fig.update_yaxes(title='Población en riesgo', range=[0, 100], ticksuffix=' %')
-    return _estilo(fig, 400)
-
-
-# ---------- Bloques de la página ----------
-
 def encabezado(info, gemelo, escenario, campamentos=0):
     datos = ''
     if gemelo:
@@ -329,8 +304,8 @@ def estado_inicial(gemelo, amenaza):
         'izquierdo: cómo reacciona la población, cuántos residentes están en casa y cuándo llega la amenaza.</div>'
         f'<div><span>Paso 2</span><b>Simula la evacuación</b>El modelo mueve a cada residente por la red de calles '
         f'real, hacia los puntos de encuentro, mientras {amenaza} avanza y cierra calles.</div>'
-        '<div><span>Paso 3</span><b>Decide con los resultados</b>Cuántas personas quedan en riesgo según la hora de la '
-        'alerta, qué ruta asignar a cada sector y el mensaje SAE listo para enviar.</div>'
+        '<div><span>Paso 3</span><b>Decide con los resultados</b>Cuánto mejoran las rutas del sistema la evacuación '
+        'frente a que cada uno salga por su cuenta, qué ruta asignar a cada sector y el mensaje SAE listo.</div>'
         '</div>', unsafe_allow_html=True)
     if gemelo:
         st.markdown('<p class="intro">Área de estudio: sectores de evacuación y puntos de encuentro.</p>',
@@ -362,29 +337,49 @@ def _tarjeta(etiqueta, valor, detalle, tono):
             f'<div class="kpi-valor">{valor}</div><div class="kpi-detalle">{detalle}</div></div>')
 
 
-def conclusion(resultado, barrido, escenario, gemelo):
+def _peor_cola(res):
+    return max((res.get('colas_por_tramo') or {}).values(), default=0)
+
+
+def conclusion(resultado, comparacion, barrido, barrido_a, escenario, gemelo):
+    """Lo que aportan las rutas del sistema frente a que cada uno salga por su cuenta."""
     total, riesgo = _total(resultado), _riesgo(resultado)
     hora = escenario.hora_alerta
-    frase = f"Con la alerta de las <b>{hora}</b>, el <b>{pct(riesgo / total)}</b> de la población queda en riesgo."
-    tarjetas = [_tarjeta(f"En riesgo con la alerta de las {hora}", pct(riesgo / total),
-                         f"{miles(riesgo)} de {miles(total)} personas", 'riesgo')]
-    if barrido:
-        h_mejor, r_mejor = min(barrido, key=lambda x: (x[1], x[0]))
-        if r_mejor < riesgo - 0.005 * total:
-            frase += (f" Si se hubiera alertado a las <b>{_min_a_hora(h_mejor)}</b>, habría sido el "
-                      f"<b>{pct(r_mejor / total)}</b>.")
-        tarjetas.append(_tarjeta(f"Con la mejor alerta del rango ({_min_a_hora(h_mejor)})", pct(r_mejor / total),
-                                 f"{miles(riesgo - r_mejor)} personas menos en riesgo", 'bien'))
-        validas = [h for h, r in barrido if r <= (1 - escenario.pct_objetivo) * total]
-        if validas:
-            antes = _hora_a_min(hora) - max(validas)
-            detalle = (f"{antes} min antes que la alerta del escenario" if antes > 0
-                       else "la alerta del escenario cumple la meta")
-            tarjetas.append(_tarjeta(f"Última alerta que deja al {pct(escenario.pct_objetivo)} a salvo",
-                                     _min_a_hora(max(validas)), detalle, 'neutro'))
-        else:
-            tarjetas.append(_tarjeta(f"Última alerta que deja al {pct(escenario.pct_objetivo)} a salvo",
-                                     "Ninguna", f"ni alertando a las {escenario.inicio}", 'aviso'))
+    tarjetas = []
+    if comparacion:
+        sin = comparacion['a']
+        r_sin, cola_sin, cola = _riesgo(sin), _peor_cola(sin), _peor_cola(resultado)
+        menos = r_sin - riesgo
+        frase = (f"Con la alerta de las <b>{hora}</b>, las rutas del sistema dejan a <b>{miles(abs(menos))} personas "
+                 f"{'más' if menos >= 0 else 'menos'} a salvo</b> que si cada uno sale por su cuenta "
+                 f"({pct(r_sin / total)} → {pct(riesgo / total)} en riesgo)")
+        if cola_sin > 0 and cola < cola_sin:
+            frase += f" y bajan la peor cola en una calle de {miles(cola_sin)} a {miles(cola)} personas"
+        frase += "."
+        tarjetas += [
+            _tarjeta(f"En riesgo si cada uno sale por su cuenta ({hora})", pct(r_sin / total),
+                     f"{miles(r_sin)} de {miles(total)} personas", 'riesgo'),
+            _tarjeta(f"En riesgo con las rutas del sistema ({hora})", pct(riesgo / total),
+                     f"{miles(abs(menos))} personas {'menos' if menos >= 0 else 'más'}",
+                     'bien' if menos > 0 else 'aviso'),
+            _tarjeta("Peor cola en una calle", miles(cola),
+                     (f"{pct(1 - cola / cola_sin)} menos que por su cuenta ({miles(cola_sin)})"
+                      if cola_sin and cola < cola_sin else f"por su cuenta: {miles(cola_sin)}"),
+                     'bien' if cola < cola_sin else 'aviso'),
+        ]
+    else:
+        frase = f"Con la alerta de las <b>{hora}</b>, el <b>{pct(riesgo / total)}</b> de la población queda en riesgo."
+    if barrido and barrido_a:
+        # la hora en que las rutas más aportan frente a salir por su cuenta
+        sin_por_hora = dict(barrido_a)
+        h_mejor, r_mejor = max(((h, r) for h, r in barrido if h in sin_por_hora),
+                               key=lambda x: (sin_por_hora[x[0]] - x[1], -x[0]))
+        r_mejor_sin = sin_por_hora[h_mejor]
+        if r_mejor_sin - r_mejor >= 0.01 * total:
+            frase += (f" Con la alerta a las <b>{_min_a_hora(h_mejor)}</b>, las rutas bajan el riesgo de "
+                      f"{pct(r_mejor_sin / total)} a <b>{pct(r_mejor / total)}</b>.")
+            tarjetas.append(_tarjeta(f"Rutas del sistema y alerta a las {_min_a_hora(h_mejor)}",
+                                     pct(r_mejor / total), f"por su cuenta: {pct(r_mejor_sin / total)}", 'bien'))
     if escenario.poblacion.get('campamentos_modelados'):
         en_camp = resultado.get('personas_en_riesgo_campamentos', 0)
         tarjetas.append(_tarjeta("En riesgo en campamentos", miles(en_camp),
@@ -398,28 +393,27 @@ def conclusion(resultado, barrido, escenario, gemelo):
                 unsafe_allow_html=True)
 
 
-def tabla_sectores(resultado, gemelo):
-    balance = resultado.get('balance_por_sector', {})
-    ev = resultado.get('personas_evacuadas_por_sector', {})
-    ri = resultado.get('personas_en_riesgo_por_sector', {})
-    filas = []
-    for s in gemelo['sectores']:
-        n = balance.get(s['id'], 0) or 0
-        filas.append({'Sector': s['nombre'], 'Personas': miles(n), 'A salvo': miles(ev.get(s['id'], 0)),
-                      'En riesgo': miles(ri.get(s['id'], 0)),
-                      'Población en riesgo': 100 * ri.get(s['id'], 0) / n if n else 0})
+def tabla_sectores(resultado, gemelo, sin_rutas=None):
     nombres = {s['id']: s['nombre'] for s in gemelo['sectores']}
-    for sid, n in balance.items():
-        if sid in nombres or not sid.endswith('-campamento'):
-            continue
-        n = n or 0
-        padre = sid[:-len('-campamento')]
-        filas.append({'Sector': f"{nombres.get(padre, padre)} (campamento)", 'Personas': miles(n),
-                      'A salvo': miles(ev.get(sid, 0)), 'En riesgo': miles(ri.get(sid, 0)),
-                      'Población en riesgo': 100 * ri.get(sid, 0) / n if n else 0})
-    st.dataframe(filas, hide_index=True, width='stretch', column_config={
-        'Población en riesgo': st.column_config.ProgressColumn(format='%.0f %%', min_value=0, max_value=100)})
-
+    balance = resultado.get('balance_por_sector', {})
+    ri = resultado.get('personas_en_riesgo_por_sector', {})
+    ri_sin = (sin_rutas or {}).get('personas_en_riesgo_por_sector', {})
+    ids = [s['id'] for s in gemelo['sectores']] + [
+        sid for sid in balance if sid not in nombres and sid.endswith('-campamento')]
+    filas = []
+    for sid in ids:
+        n = balance.get(sid, 0) or 0
+        nombre = nombres.get(sid) or f"{nombres.get(sid[:-len('-campamento')], sid)} (campamento)"
+        fila = {'Sector': nombre, 'Personas': miles(n)}
+        if sin_rutas:
+            fila['En riesgo por su cuenta'] = 100 * ri_sin.get(sid, 0) / n if n else 0
+        fila['En riesgo con rutas'] = 100 * ri.get(sid, 0) / n if n else 0
+        if sin_rutas:
+            fila['Personas que salvan las rutas'] = miles(ri_sin.get(sid, 0) - ri.get(sid, 0))
+        filas.append(fila)
+    barra = st.column_config.ProgressColumn(format='%.0f %%', min_value=0, max_value=100)
+    st.dataframe(filas, hide_index=True, width='stretch',
+                 column_config={'En riesgo por su cuenta': barra, 'En riesgo con rutas': barra})
 
 def nombres_de_rutas(gemelo, catalogo):
     destinos = {d['id']: d['nombre'] for d in gemelo['destinos']}
@@ -728,22 +722,12 @@ def main():
                     'anterior: presiona <b>Simular escenario</b> para actualizarlos.</div>', unsafe_allow_html=True)
 
     resultado, barrido, comparacion = corrida['resultado'], corrida['barrido'], corrida['comparacion']
-    conclusion(resultado, barrido, escenario, gemelo)
+    conclusion(resultado, comparacion, barrido, corrida.get('barrido_a'), escenario, gemelo)
     nombre_ruta, rutas = nombres_de_rutas(gemelo, catalogo)
 
-    tab_alerta, tab_anim, tab_rutas, tab_sae, tab_comp = st.tabs([
-        "Hora de alerta", "Evacuación minuto a minuto", "Rutas y congestión", "Mensajes SAE", "Comparar escenarios"],
+    tab_anim, tab_comp, tab_rutas, tab_sae = st.tabs([
+        "Evacuación minuto a minuto", "Impacto de las rutas", "Rutas y congestión", "Mensajes SAE"],
         key='pestana', on_change='rerun')
-
-    with tab_alerta:
-        st.markdown('<p class="intro">Cada punto es una simulación completa con la alerta emitida a esa hora. '
-                    'Muestra cuánto cuesta, en personas, cada minuto de demora.</p>', unsafe_allow_html=True)
-        if barrido:
-            st.plotly_chart(grafico_alerta(barrido, escenario, _total(resultado), info['etiqueta_alerta']),
-                            width='stretch', config={'displayModeBar': False})
-        st.markdown(f'<p class="intro">Resultado por sector con la alerta de las {escenario.hora_alerta}.</p>',
-                    unsafe_allow_html=True)
-        tabla_sectores(resultado, gemelo)
 
     with tab_anim:
         st.markdown('<p class="intro">Qué le pasa a cada residente según la hora de la alerta y si sigue las rutas '
@@ -852,6 +836,9 @@ def main():
                                                 escenario.comportamiento['pct_obedece']),
                             width='stretch', config={'displayModeBar': False})
         if comparacion:
+            st.markdown(f'<p class="intro">Resultado por sector con la alerta de las {escenario.hora_alerta}.</p>',
+                        unsafe_allow_html=True)
+            tabla_sectores(resultado, gemelo, comparacion['a'])
             st.markdown(f'<p class="intro">Evolución minuto a minuto con la alerta de las {escenario.hora_alerta}.</p>',
                         unsafe_allow_html=True)
             fig_a, fig_b = figuras_lado_a_lado(comparacion)
