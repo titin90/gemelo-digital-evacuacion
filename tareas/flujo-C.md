@@ -14,8 +14,8 @@ Consigue los insumos que el código de los otros flujos va a usar (perímetro e 
 
 | # | Tarea | Depende de | Estado |
 | --- | --- | --- | --- |
-| C1 | Perímetro e isócronas 2024; preguntar por los datos GOES | — | Pendiente |
-| C2 | Documentación al día (tabla de supuestos en `producto.md`) | — | Pendiente |
+| C1 | Perímetro e isócronas 2024; preguntar por los datos GOES | — | Borrador hecho: falta revisión a mano, H8 y validar con A2 |
+| C2 | Documentación al día (tabla de supuestos en `producto.md`) | — | Hecho |
 | C3 | Aluvión: insumos, cierres escalonados, escenario | Código: —. Datos: B1 y B3 en `main` | Pendiente |
 | C4 | Campamentos: insumos y módulo de población por sector | Código: —. Datos: B2 y B3 | Pendiente |
 
