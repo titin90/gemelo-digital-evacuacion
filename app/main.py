@@ -5,6 +5,7 @@ from pathlib import Path
 import streamlit as st
 import folium
 import plotly.graph_objects as go
+from streamlit_folium import folium_static
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -219,7 +220,7 @@ def main():
     with tab_mapa:
         st.subheader("Convergencia y congestión")
         if gemelo:
-            st.folium(map_grafo(gemelo, resultado), use_container_width=True, height=520)
+            folium_static(map_grafo(gemelo, resultado), width=None, height=520)
         else:
             st.warning("No se pudo cargar el gemelo")
         if resultado:
@@ -243,12 +244,12 @@ def main():
         with col_a:
             st.markdown("**A: Todos por la ruta más rápida**")
             if gemelo:
-                st.folium(map_grafo(gemelo), use_container_width=True, height=380)
+                folium_static(map_grafo(gemelo), width=None, height=380)
             st.plotly_chart(curve_placeholder("% evacuado — A"), use_container_width=True)
         with col_b:
             st.markdown("**B: Rutas repartidas por el sistema**")
             if gemelo:
-                st.folium(map_grafo(gemelo), use_container_width=True, height=380)
+                folium_static(map_grafo(gemelo), width=None, height=380)
             st.plotly_chart(curve_placeholder("% evacuado — B"), use_container_width=True)
 
 
