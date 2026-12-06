@@ -15,8 +15,9 @@
     "sentidos_transito": true
   },
   "poblacion": {
-    "fuente": "censo_2024",
-    "personas_por_vivienda": 3.5,
+    "fuente": "censo_2017",
+    "personas_por_vivienda": 3.1,
+    "pct_presentes": 1.00,
     "ajuste_manual_por_sector": {},
     "autos_por_hogar": 1.5,
     "destinos_activos": [],
@@ -42,12 +43,16 @@
     "criterio_desempate": "capacidad"
   },
   "comportamiento": {
-    "pct_sale_antes_alerta": 0.35,
+    "escenario_comportamiento": "base",
+    "pct_sale_antes_alerta": 0.20,
     "pct_no_sale": 0.05,
     "pct_obedece": 0.70,
-    "tiempo_salida_min_min": 15,
-    "tiempo_salida_min_max": 50,
+    "distribucion_salida": "weibull",
+    "tiempo_salida_t5_min": 15,
+    "tiempo_salida_t95_min": 50,
     "proporcion_auto_pie": 0.30,
+    "distancia_salida_espontanea_m": 1000,
+    "control_mediana_max_min": 75,
     "comportamiento_ruta_cerrada": "ruta_abierta_mas_cercana"
   },
   "intervenciones": {

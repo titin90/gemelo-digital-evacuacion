@@ -1,0 +1,11 @@
+{
+  "_nota": "Convención del equipo para mostrar el rango, no datos observados (conclusiones-datos, punto 5, P5-S4).",
+  "pct_sale_antes_alerta": 0.3,
+  "pct_no_sale": 0.02,
+  "pct_obedece": 0.85,
+  "tiempo_salida_t5_min": 10,
+  "tiempo_salida_t95_min": 40,
+  "proporcion_auto_pie": 0.3,
+  "distribucion_salida": "weibull",
+  "distancia_salida_espontanea_m": 1000
+}

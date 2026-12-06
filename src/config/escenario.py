@@ -3,6 +3,25 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
+SCENARIOS_DIR = Path(__file__).resolve().parents[2] / "scenarios"
+COMPORTAMIENTOS = ("pesimista", "base", "optimista")
+
+
+def _minutos(valor):
+    """'180min' -> 180; números se devuelven tal cual."""
+    if isinstance(valor, (int, float)):
+        return valor
+    return int(str(valor).strip().removesuffix("min"))
+
+
+def cargar_comportamiento(nombre, scenarios_dir=None):
+    """Lee scenarios/comportamiento/<nombre>.json (pesimista, base u optimista)."""
+    base = Path(scenarios_dir) if scenarios_dir is not None else SCENARIOS_DIR
+    path = base / "comportamiento" / f"{nombre}.json"
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    return {k: v for k, v in data.items() if not k.startswith("_")}
+
 
 class Escenario:
     """Representa un escenario: caso, tiempo, grupos de parámetros editables."""
@@ -43,9 +62,11 @@ class Escenario:
 
     @staticmethod
     def _defaults_poblacion():
+        # P3-M1, P3-S1, P3-S2, P3-S3 (conclusiones-datos, punto 3)
         return {
-            "fuente": "censo_2024",
-            "personas_por_vivienda": 3.5,
+            "fuente": "censo_2017",
+            "personas_por_vivienda": 3.1,
+            "pct_presentes": 1.0,
             "ajuste_manual_por_sector": {},
             "autos_por_hogar": 1.5,
             "destinos_activos": [],
@@ -82,14 +103,46 @@ class Escenario:
 
     @staticmethod
     def _defaults_comportamiento():
+        # Escenario "base" del punto 5 (P5-M1, P5-M2, P5-S1, P5-S2)
         return {
-            "pct_sale_antes_alerta": 0.35,
+            "escenario_comportamiento": "base",
+            "pct_sale_antes_alerta": 0.20,
             "pct_no_sale": 0.05,
             "pct_obedece": 0.70,
-            "tiempo_salida_min_min": 15,
-            "tiempo_salida_min_max": 50,
+            "distribucion_salida": "weibull",
+            "tiempo_salida_t5_min": 15,
+            "tiempo_salida_t95_min": 50,
             "proporcion_auto_pie": 0.30,
+            "distancia_salida_espontanea_m": 1000,
+            "control_mediana_max_min": 75,
             "comportamiento_ruta_cerrada": "ruta_abierta_mas_cercana",
+        }
+
+    def aplicar_comportamiento(self, nombre, scenarios_dir=None):
+        """Reemplaza el grupo comportamiento por uno de los predefinidos
+        (pesimista, base, optimista) de scenarios/comportamiento/."""
+        valores = cargar_comportamiento(nombre, scenarios_dir)
+        self.comportamiento = {**self._defaults_comportamiento(), **self.comportamiento,
+                               **valores, "escenario_comportamiento": nombre}
+        return self
+
+    def parametros_simulacion(self, semilla=42):
+        """Traduce el escenario al diccionario de parámetros del simulador."""
+        c = self.comportamiento
+        return {
+            "hora_alerta": self.hora_alerta,
+            "pct_sale_antes": c["pct_sale_antes_alerta"],
+            "pct_no_sale": c["pct_no_sale"],
+            "pct_obedece": c["pct_obedece"],
+            "distribucion_salida": c["distribucion_salida"],
+            "tiempo_salida": (c["tiempo_salida_t5_min"], c["tiempo_salida_t95_min"]),
+            "proporcion_auto_pie": c["proporcion_auto_pie"],
+            "pct_presentes": self.poblacion.get("pct_presentes", 1.0),
+            "margen_distancia": self.amenaza.get("margen_distancia_m", 100),
+            "umbral_margen": self.convergencia.get("umbral_margen_min", 10),
+            "duracion": _minutos(self.duracion),
+            "paso": _minutos(self.paso_simulacion),
+            "semilla": semilla,
         }
 
     @staticmethod
@@ -136,7 +189,7 @@ class ConfigEscenario:
         if scenarios_dir is not None:
             self.scenarios_dir = Path(scenarios_dir)
         else:
-            self.scenarios_dir = Path(__file__).resolve().parents[2] / "scenarios"
+            self.scenarios_dir = SCENARIOS_DIR
 
     def path_for(self, nombre):
         return self.scenarios_dir / f"{nombre}.json"

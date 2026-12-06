@@ -8,9 +8,9 @@ import plotly.graph_objects as go
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.config.escenario import Escenario, ConfigEscenario
+from src.config.escenario import COMPORTAMIENTOS, Escenario, ConfigEscenario
 from src.gemelo.adapter import cargar_gemelo, cargar_catalogo, construir_catalogo_simulador
-from src.simulacion.simulador import simular
+from src.simulacion.simulador import control_salida, simular
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -131,6 +131,39 @@ def main():
         escenario = load_escenario(escenario_nombre)
         st.caption(f"Caso: {escenario.caso} · alerta {escenario.hora_alerta}")
 
+        comportamiento = st.selectbox(
+            "Comportamiento", COMPORTAMIENTOS, index=COMPORTAMIENTOS.index("base"),
+            help="Valores predefinidos en scenarios/comportamiento/. Son convenciones "
+                 "del equipo para mostrar el rango, no datos observados.",
+        )
+        escenario.aplicar_comportamiento(comportamiento)
+        c = escenario.comportamiento
+        st.caption(
+            f"Sale antes {c['pct_sale_antes_alerta']:.0%} · no sale {c['pct_no_sale']:.0%} · "
+            f"sigue la ruta {c['pct_obedece']:.0%} · salida t5–t95 "
+            f"{c['tiempo_salida_t5_min']}–{c['tiempo_salida_t95_min']} min · "
+            f"auto {c['proporcion_auto_pie']:.0%}"
+        )
+
+        pct_presentes = st.slider(
+            "% de residentes presentes", min_value=0, max_value=100,
+            value=int(round(escenario.poblacion.get("pct_presentes", 1.0) * 100)), step=5,
+            help="El censo cuenta residentes, no presentes. 100 % es el peor caso.",
+        )
+        escenario.poblacion["pct_presentes"] = pct_presentes / 100
+
+        parametros = escenario.parametros_simulacion(semilla=42)
+        control = control_salida(parametros)
+        if not control["cumple"]:
+            st.warning(
+                f"Control: la mitad de quienes salen con la alerta lo hace a los "
+                f"{control['mediana_min']:.0f} min, después del límite de "
+                f"{control['limite_min']:.0f} min (Elejalde et al.). La simulación corre igual."
+            )
+        else:
+            st.caption(f"Control OK: mediana de salida {control['mediana_min']:.0f} min "
+                       f"(< {control['limite_min']:.0f} min)")
+
         hora_simulada = st.slider(
             "Hora simulada",
             min_value=0,
@@ -160,17 +193,7 @@ def main():
     if run and grafos:
         with st.spinner("Ejecutando simulación..."):
             try:
-                resultado = simular(grafos, catalogo_sim, [], {
-                    'hora_alerta': escenario.hora_alerta,
-                    'pct_sale_antes': 0.35,
-                    'pct_no_sale': 0.05,
-                    'pct_obedece': 0.70,
-                    'tiempo_salida': (15, 50),
-                    'proporcion_auto_pie': 0.30,
-                    'duracion': 180,
-                    'paso': 1,
-                    'semilla': 42,
-                }, semilla=42)
+                resultado = simular(grafos, catalogo_sim, [], parametros, semilla=42)
             except Exception as e:
                 st.error(f"Error en la simulación: {e}")
 

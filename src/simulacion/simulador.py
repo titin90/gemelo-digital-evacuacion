@@ -7,6 +7,7 @@ un tramo cerrado toman la ruta abierta más cercana.
 """
 from __future__ import annotations
 
+import math
 import random
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -19,8 +20,14 @@ DEFAULT_PARAMS = {
     'pct_sale_antes': 0.2,
     'pct_no_sale': 0.05,
     'pct_obedece': 0.7,
+    # 'weibull': tiempo_salida = (t5, t95), minutos en que salió el 5 % y el 95 %
+    # 'uniforme': tiempo_salida = (mínimo, máximo)
+    'distribucion_salida': 'weibull',
     'tiempo_salida': (15, 50),
+    'cohortes_salida': 10,
     'proporcion_auto_pie': 0.3,
+    'pct_presentes': 1.0,
+    'control_mediana_max': 75,
     'margen_distancia': 100,
     'umbral_margen': 10,
     'duracion': 180,
@@ -52,6 +59,56 @@ VELOCIDAD_PIE = {
     'living_street': 4.5, 'residential': 4.5, 'unclassified': 4.5,
     'service': 4.0, 'track': 4.0,
 }
+
+
+def weibull_desde_percentiles(t5, t95):
+    """k y λ de F(t) = 1 − exp(−(t/λ)^k) tales que F(t5) = 0,05 y F(t95) = 0,95."""
+    if not 0 < t5 < t95:
+        raise ValueError(f'se necesita 0 < t5 < t95 (t5={t5}, t95={t95})')
+    k = math.log(math.log(0.05) / math.log(0.95)) / math.log(t95 / t5)
+    lam = t5 / (-math.log(0.95)) ** (1.0 / k)
+    return k, lam
+
+
+def weibull_inversa(u, k, lam):
+    """Minuto t en que F(t) = u."""
+    return lam * (-math.log(1.0 - u)) ** (1.0 / k)
+
+
+def control_salida(parametros=None):
+    """Control del punto 5: la mitad de quienes salen con la alerta debe haber
+    salido antes de 75 min (dato de Elejalde et al.). No bloquea la corrida.
+
+    Devuelve {'mediana_min', 'limite_min', 'cumple'}.
+    """
+    p = {**DEFAULT_PARAMS, **(parametros or {})}
+    a, b = _rango_salida(p['tiempo_salida'])
+    if p.get('distribucion_salida', 'weibull') == 'weibull':
+        k, lam = weibull_desde_percentiles(a, b)
+        mediana = weibull_inversa(0.5, k, lam)
+    else:
+        mediana = (a + b) / 2.0
+    limite = float(p.get('control_mediana_max', 75))
+    return {'mediana_min': mediana, 'limite_min': limite, 'cumple': mediana < limite}
+
+
+def _rango_salida(dist):
+    if isinstance(dist, dict):
+        return float(dist.get('t5', dist.get('min', 15))), float(dist.get('t95', dist.get('max', 50)))
+    return float(dist[0]), float(dist[1])
+
+
+def _tiempos_salida(rng, p):
+    """Minutos de salida (desde la alerta) de cada cohorte del grupo «sale con la
+    alerta». Muestreo estratificado: una muestra por franja de igual probabilidad,
+    así la curva queda representada con pocas cohortes y la semilla fija la repite."""
+    a, b = _rango_salida(p['tiempo_salida'])
+    n = max(1, int(p.get('cohortes_salida', 10)))
+    us = [(i + rng.random()) / n for i in range(n)]
+    if p.get('distribucion_salida', 'weibull') == 'weibull':
+        k, lam = weibull_desde_percentiles(a, b)
+        return [weibull_inversa(u, k, lam) for u in us]
+    return [a + u * (b - a) for u in us]
 
 
 @dataclass
@@ -298,17 +355,16 @@ class Simulador:
         pct_obedece = p['pct_obedece']
         pct_antes = p['pct_sale_antes']
         pct_no_sale = p['pct_no_sale']
-        dist = p['tiempo_salida']
-        if isinstance(dist, dict):
-            dist = (dist.get('min', 15), dist.get('max', 50))
         auto_frac = p['proporcion_auto_pie']
         if isinstance(auto_frac, dict):
             auto_frac = auto_frac.get('auto', 0.3)
+        pct_presentes = float(p.get('pct_presentes', 1.0))
 
         grupos = []
         sectores = self.catalogo.get('sectores', {})
         for sector_id, sector in sectores.items():
             poblacion = sector.get('poblacion', 0) if isinstance(sector, dict) else 0
+            poblacion *= pct_presentes
             if poblacion <= 0:
                 continue
             for modo, frac in (('auto', auto_frac), ('pie', 1.0 - auto_frac)):
@@ -330,12 +386,14 @@ class Simulador:
                         g = Grupo(sector_id, modo, pre, tiempo_salida, obedece, ruta_id)
                         self._colocar_pre_alerta(g, rng)
                         grupos.append(g)
-                    # sale después de la alerta
+                    # sale con la alerta: cohortes según la curva de salida
                     post = pop_grupo * (1.0 - pct_antes - pct_no_sale)
                     if post > 0:
-                        tiempo_salida = rng.uniform(dist[0], dist[1])
-                        g = Grupo(sector_id, modo, post, tiempo_salida, obedece, ruta_id)
-                        grupos.append(g)
+                        tiempos = _tiempos_salida(rng, p)
+                        for tiempo_salida in tiempos:
+                            g = Grupo(sector_id, modo, post / len(tiempos), tiempo_salida,
+                                      obedece, ruta_id)
+                            grupos.append(g)
                     # no sale
                     no_sale = pop_grupo * pct_no_sale
                     if no_sale > 0:
@@ -504,6 +562,7 @@ class Simulador:
             'tiempo_evacuacion': tiempo_evacuacion,
             'colas_por_tramo': colas_max,
             'colas_finales_por_tramo': colas_fin,
+            'control_salida': control_salida(p),
             'grupos': [
                 {
                     'sector': g.sector, 'modo': g.modo, 'tamano': g.tamano,
