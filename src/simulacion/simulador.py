@@ -582,21 +582,24 @@ class Simulador:
         destinos = self._destinos.get((sector, modo), set())
         if not destinos:
             return None
-        view = nx.subgraph_view(
-            grafo, filter_edge=lambda uu, vv, *a: not self._cerrado(tramo_id(uu, vv, 0), t))
-        mejor_dist = None
-        mejor_destino = None
-        for destino in destinos:
-            try:
-                dist = nx.shortest_path_length(view, u, destino, weight='time')
-            except (nx.NetworkXNoPath, nx.NodeNotFound):
-                continue
-            if mejor_dist is None or dist < mejor_dist:
-                mejor_dist = dist
-                mejor_destino = destino
-        if mejor_destino is None:
+        multi = grafo.is_multigraph()
+
+        def peso(uu, vv, data):
+            if self._cerrado(tramo_id(uu, vv, 0), t):
+                return None
+            if multi:
+                return min(d.get('time', float('inf')) for d in data.values())
+            return data.get('time')
+
+        # un solo Dijkstra desde u sirve para todos los destinos
+        if u not in grafo:
             return None
-        path = nx.shortest_path(view, u, mejor_destino, weight='time')
+        dist, caminos = nx.single_source_dijkstra(grafo, u, weight=peso)
+        alcanzables = [d for d in destinos if d in dist]
+        if not alcanzables:
+            return None
+        mejor_destino = min(alcanzables, key=lambda d: dist[d])
+        path = caminos[mejor_destino]
         tramos = []
         for i in range(len(path) - 1):
             uu, vv = path[i], path[i + 1]
