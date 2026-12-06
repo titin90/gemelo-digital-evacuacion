@@ -12,8 +12,8 @@ Reemplaza los valores de relleno del gemelo por datos reales. Hoy el grafo usa e
 
 | # | Tarea | Depende de | Estado |
 | --- | --- | --- | --- |
-| B0 | Insumos manuales: zona de evacuación (H1), 3 destinos (H2), probar Censo 2017 (H6) | — | H6 resuelto; H1 y H2 con propuesta por validar |
-| B1 | Área del grafo = zona + 1,5 km; filtrado por polígono; grafos por caso | B0 (zona); se programa antes con datos sintéticos | Pendiente |
+| B0 | Insumos manuales: zona de evacuación (H1), 3 destinos (H2), probar Censo 2017 (H6) | — | Hecho (H1 y H2: propuesta por validar en el mapa) |
+| B1 | Área del grafo = zona + 1,5 km; filtrado por polígono; grafos por caso | B0 (zona); se programa antes con datos sintéticos | Hecho |
 | B2 | Sectores automáticos por salida del cerro; destinos con capacidad y sumideros | B1, B3 | Pendiente |
 | B3 | Población por manzana o por edificio, repartida en nodos | B1 | Pendiente |
 | B4 | Pendiente: DEM, Tobler a pie, factor en autos, escaleras, tiempo por sentido | B1 | Pendiente |
@@ -57,6 +57,16 @@ P4-M1: el área del grafo es la zona de evacuación más un buffer de 1,5 km.
 6. **Tests** (`tests/test_area_grafo.py`):
    - el área contiene la zona y la distancia entre bordes es 1500 ± 1 m;
    - con un `.osm` XML mínimo escrito en `tmp_path`, una vía que cruza el borde se conserva completa y una vía totalmente afuera se descarta.
+
+### Resultado de B1 (2026-12-06)
+
+- `insumos/area_grafo.geojson` generado: 17,8 km².
+- Prueba completa con un recorte de OSM del área en lugar del `.pbf` de Chile: 30.704 nodos dentro del área, 36.429 nodos y 5.031 vías escritos. Grafo de autos con 3.269 nodos y 7.458 aristas; a pie, 3.549 y 8.255. El gemelo se construye con el bbox de la zona.
+- `filter_pbf.py` no usa `self.area` en el handler: pyosmium lo toma como callback de áreas y falla con las vías cerradas. El test incluye una vía cerrada.
+- Sin `--area`, `filter_pbf.py` usa el bbox fijo con margen como polígono, con la nueva estrategia de vías completas: ya no descarta las vías que cruzan el borde.
+- `filter_by_highway` con `edge_subgraph` ya no arrastra aristas de otro tipo entre nodos conservados (antes, una `footway` entre dos nodos de calle quedaba en el grafo de autos).
+- El test del filtro necesita `osmium`; sin él se omite. Para correrlo: agregar `--with osmium` al comando de tests.
+- Pendiente para la integración: `src.generador.rutas` llama a `construir_gemelo(data_dir)` con la zona de Viña por defecto; el caso del aluvión tiene que pasar su zona (`construir_gemelo(data_dir, zona=...)`).
 
 ## B2 · Sectores automáticos, destinos y sumideros
 

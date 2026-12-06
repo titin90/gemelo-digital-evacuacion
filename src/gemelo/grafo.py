@@ -5,9 +5,13 @@ from pathlib import Path
 
 import networkx as nx
 import osmnx as ox
-from shapely.geometry import box
+from shapely.geometry import box, shape
+from shapely.ops import unary_union
 
-# BBOX Nominatim de El Olivar: lat_min, lat_max, lon_min, lon_max
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ZONA_DEFAULT = REPO_ROOT / 'insumos' / 'zona_evacuacion.geojson'
+
+# Respaldo si no hay zona: BBOX Nominatim de El Olivar (lat_min, lat_max, lon_min, lon_max)
 BBOX = (-33.0400006, -33.0200006, -71.5027405, -71.4827405)
 LAT_MIN, LAT_MAX, LON_MIN, LON_MAX = BBOX
 
@@ -118,8 +122,23 @@ def cargar_grafo(path, modo):
     return preparar_grafo(G, modo)
 
 
-def definir_sectores():
+def bbox_zona(path=ZONA_DEFAULT):
+    """(lat_min, lat_max, lon_min, lon_max) de la zona de evacuación.
+
+    Si el archivo no existe (o es None), devuelve el BBOX fijo de El Olivar.
+    """
+    if path is None or not Path(path).exists():
+        return BBOX
+    data = json.loads(Path(path).read_text(encoding='utf-8'))
+    feats = data['features'] if data.get('type') == 'FeatureCollection' else [data]
+    geoms = [shape(f.get('geometry', f)) for f in feats]
+    lon_min, lat_min, lon_max, lat_max = unary_union(geoms).bounds
+    return (lat_min, lat_max, lon_min, lon_max)
+
+
+def definir_sectores(bbox=BBOX):
     """Cuadrantes del bbox: NE, NW, SE, SW. Población placeholder."""
+    LAT_MIN, LAT_MAX, LON_MIN, LON_MAX = bbox
     mid_lat = (LAT_MIN + LAT_MAX) / 2
     mid_lon = (LON_MIN + LON_MAX) / 2
     cuadrantes = [
@@ -141,8 +160,9 @@ def definir_sectores():
     return sectores
 
 
-def definir_destinos():
+def definir_destinos(bbox=BBOX):
     """3 destinos seguros: norte, sur y este del bbox."""
+    LAT_MIN, LAT_MAX, LON_MIN, LON_MAX = bbox
     mid_lat = (LAT_MIN + LAT_MAX) / 2
     mid_lon = (LON_MIN + LON_MAX) / 2
     return [
@@ -155,14 +175,19 @@ def definir_destinos():
     ]
 
 
-def construir_gemelo(data_dir='data'):
-    """Carga ambos grafos, define sectores/destinos y guarda data/gemelo.json."""
+def construir_gemelo(data_dir='data', zona=ZONA_DEFAULT):
+    """Carga ambos grafos, define sectores/destinos y guarda data/gemelo.json.
+
+    El bbox de sectores y destinos sale de `zona` (GeoJSON) si existe; si no, del BBOX fijo.
+    """
     data_dir = Path(data_dir)
+    bbox = bbox_zona(zona)
+    LAT_MIN, LAT_MAX, LON_MIN, LON_MAX = bbox
     G_autos = cargar_grafo(data_dir / 'grafo_autos.graphml', 'autos')
     G_pie = cargar_grafo(data_dir / 'grafo_a_pie.graphml', 'a_pie')
 
-    sectores = definir_sectores()
-    destinos = definir_destinos()
+    sectores = definir_sectores(bbox)
+    destinos = definir_destinos(bbox)
 
     def info(G, modo):
         ped = sum(1 for _, _, d in G.edges(data=True) if d.get('pedestrian_only'))
