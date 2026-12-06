@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.amenaza.cierres import ruta_cierres, cargar_cierres, preparar_cierres
 from src.amenaza.llegada import LlegadaFuego
-from src.config.escenario import COMPORTAMIENTOS, Escenario, ConfigEscenario, _minutos
+from src.config.escenario import Escenario, ConfigEscenario, _minutos
 from src.gemelo.adapter import (cargar_gemelo, cargar_catalogo, construir_catalogo_simulador,
                                 DATA_DIR_CASO, ruta_llegada, ruta_campamentos,
                                 agregar_campamentos,
@@ -495,8 +495,8 @@ def mensajes_sae(resultado, gemelo, catalogo, rutas):
 
 def limitaciones(escenario, corrida):
     items = ["Las cifras son personas en riesgo bajo los supuestos del escenario, no víctimas.",
-             "Los perfiles de comportamiento (pesimista, base, optimista) son convenciones del equipo para mostrar "
-             "el rango, no datos observados."]
+             "Los valores de partida de los supuestos son una convención del equipo, no datos observados: "
+             "conviene probar el rango."]
     if not escenario.poblacion.get('campamentos_modelados'):
         items.append(escenario.poblacion.get('aviso_campamentos', 'No incluye campamentos.'))
     if corrida:
@@ -511,6 +511,53 @@ def limitaciones(escenario, corrida):
 
 
 # ---------- Página ----------
+
+SUPUESTOS = [
+    # clave, etiqueta, mínimo, máximo, paso, ayuda
+    ('pct_sale_antes_alerta', "Salen antes de la alerta", 0, 60, 5,
+     "Se van por su cuenta cuando ven la amenaza cerca, sin esperar la alerta."),
+    ('pct_no_sale', "No evacúan", 0, 40, 1, "Se quedan en su casa aunque llegue la alerta."),
+    ('pct_obedece', "Siguen la ruta asignada", 0, 100, 5,
+     "El resto toma la ruta más rápida desde su casa, sin mirar el plan."),
+    ('proporcion_auto_pie', "Evacúan en auto", 0, 100, 5, "El resto evacúa a pie."),
+]
+
+
+def _restablecer_supuestos():
+    for k in [k for k in st.session_state if str(k).startswith('sup_')]:
+        del st.session_state[k]
+
+
+def editar_supuestos(escenario):
+    """Supuestos de comportamiento editables; parten de los valores base del equipo."""
+    c = escenario.comportamiento
+    valores = {}
+    for clave, etiqueta, lo, hi, paso_, ayuda in SUPUESTOS:
+        v = st.slider(etiqueta, lo, hi, int(round(c[clave] * 100)), step=paso_, format="%d %%",
+                      help=ayuda, key=f'sup_{clave}')
+        valores[clave] = v / 100
+    t5, t95 = st.slider("Demoran en salir tras la alerta", 0, 120,
+                        (int(c['tiempo_salida_t5_min']), int(c['tiempo_salida_t95_min'])), step=5, format="%d min",
+                        help="Entre estos minutos sale el 90 % de quienes evacúan (del 5 % al 95 %).",
+                        key='sup_demora')
+    valores.update(tiempo_salida_t5_min=t5, tiempo_salida_t95_min=max(t95, t5 + 1))
+    valores['distancia_salida_espontanea_m'] = st.slider(
+        "Salen solos con la amenaza a", 250, 3000, int(c['distancia_salida_espontanea_m']), step=250,
+        format="%d m", help="Quienes salen antes de la alerta lo hacen cuando la amenaza está a esta distancia "
+                            "de su sector.", key='sup_distancia')
+    with st.expander("Plan de rutas"):
+        umbral = st.slider("Margen mínimo de una ruta", 0, 30,
+                           int(escenario.convergencia.get('umbral_margen_min', 10)), step=1, format="%d min",
+                           help="Minutos que deben sobrar entre que pasa el último evacuado y la amenaza corta "
+                                "la ruta. Bajo este margen, el sector queda para decisión humana.",
+                           key='sup_umbral')
+        rutas_plan = st.slider("Rutas por sector", 1, 5, int(escenario.convergencia.get('rutas_plan', 3)),
+                               help="Cuántas rutas puede repartir el sistema dentro de un mismo sector.",
+                               key='sup_rutas_plan')
+    escenario.comportamiento.update(valores)
+    escenario.convergencia.update(umbral_margen_min=umbral, rutas_plan=rutas_plan)
+    return {**valores, 'umbral_margen_min': umbral, 'rutas_plan': rutas_plan}
+
 
 def main():
     st.set_page_config(page_title="Gemelo digital de evacuación", layout="wide",
@@ -527,32 +574,21 @@ def main():
         info = CASOS.get(escenario_nombre, {**CASOS['ejemplo_vina_2024'], 'titulo': escenario.caso})
 
         st.markdown('<p class="paso">2 · Supuestos</p>', unsafe_allow_html=True)
-        comportamiento = st.segmented_control(
-            "Reacción de la población", COMPORTAMIENTOS, default='base', required=True,
-            format_func=str.capitalize, width='stretch',
-            help="Perfiles definidos por el equipo para mostrar el rango posible; no son datos observados.")
-        escenario.aplicar_comportamiento(comportamiento)
-        c = escenario.comportamiento
-        st.markdown(
-            '<div class="supuestos">'
-            f"<span>Salen antes de la alerta</span><b>{pct(c['pct_sale_antes_alerta'])}</b>"
-            f"<span>No evacúan</span><b>{pct(c['pct_no_sale'])}</b>"
-            f"<span>Siguen la ruta asignada</span><b>{pct(c['pct_obedece'])}</b>"
-            f"<span>Demoran en salir</span><b>{c['tiempo_salida_t5_min']}–{c['tiempo_salida_t95_min']} min</b>"
-            f"<span>Evacúan en auto</span><b>{pct(c['proporcion_auto_pie'])}</b>"
-            '</div>', unsafe_allow_html=True)
+        escenario.aplicar_comportamiento('base')  # valores de partida
+        supuestos = editar_supuestos(escenario)
 
         pct_presentes = st.slider(
             "Residentes en su vivienda", min_value=0, max_value=100, step=5, format="%d %%",
             value=int(round(escenario.poblacion.get("pct_presentes", 1.0) * 100)),
-            help="El censo cuenta residentes, no presentes. 100 % es el peor caso.")
+            help="El censo cuenta residentes, no presentes. 100 % es el peor caso.", key='sup_presentes')
         escenario.poblacion["pct_presentes"] = pct_presentes / 100
 
         adelantar = st.slider(
             "Llegada de la amenaza", min_value=-30, max_value=30, step=5, format="%+d min",
             value=max(-30, min(30, int(escenario.amenaza.get('adelantar_minutos', 0)))),
-            help="Positivo: la amenaza llega antes de lo registrado. Negativo: llega después.")
+            help="Positivo: la amenaza llega antes de lo registrado. Negativo: llega después.", key='sup_adelantar')
         escenario.amenaza['adelantar_minutos'] = adelantar
+        st.button("Restablecer valores", type='tertiary', on_click=_restablecer_supuestos)
 
         st.markdown('<p class="paso">3 · Simulación</p>', unsafe_allow_html=True)
         run = st.button("Simular escenario", type="primary", width='stretch')
@@ -654,7 +690,7 @@ def main():
                           if n > 0 and sid in ids)
     encabezado(info, gemelo, escenario, campamentos)
 
-    firma = json.dumps([escenario_nombre, comportamiento, pct_presentes, adelantar])
+    firma = json.dumps([escenario_nombre, supuestos, pct_presentes, adelantar], sort_keys=True)
     if run and grafos:
         t0 = time.time()
         try:
@@ -675,7 +711,7 @@ def main():
                 comparacion = comparar_escenarios(grafos, catalogo_sim, cierres, parametros, semilla=42)
                 estado.update(label=f"Simulación lista ({time.time() - t0:.0f} s)", state='complete')
             st.session_state['corrida'] = dict(
-                firma=firma, caso=escenario_nombre, comportamiento=comportamiento, resultado=resultado,
+                firma=firma, caso=escenario_nombre, resultado=resultado,
                 barrido=barrido, barrido_a=barrido_a, comparacion=comparacion, cierres=cierres, segundos=time.time() - t0)
         except Exception as e:
             st.error(f"Error en la simulación: {e}")
