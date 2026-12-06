@@ -54,7 +54,7 @@ claude-inkling -p "Responde solo: listo" --max-turns 1
 3. **Revisa tú.** No te quedes con el informe:
    - `git status` y `git diff`: ¿toca solo los archivos de la tarea?
    - Recorre los criterios de aceptación con sus comandos.
-   - Corre los tests: `uv run --no-project --python 3.12 --with osmnx --with pytest python -m pytest tests -q`.
+   - Corre los tests: `uv run --no-project --python 3.12 --with osmnx --with osmium --with pytest python -m pytest tests -q`.
    - Busca otros usos de lo que cambió (`grep -rn "nombre_de_la_funcion" src app scripts`). Inkling no los busca por su cuenta.
 4. **Corrige en la misma sesión** (conserva el contexto, máximo 3 vueltas):
    ```bash

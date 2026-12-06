@@ -108,5 +108,5 @@ Tests (tolerancia de 1 minuto, por las celdas de 10 m):
 ## Comando de prueba
 
 ```bash
-uv run --no-project --python 3.12 --with osmnx --with pytest python -m pytest tests -q
+uv run --no-project --python 3.12 --with osmnx --with osmium --with pytest python -m pytest tests -q
 ```

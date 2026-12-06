@@ -1,5 +1,7 @@
 # Lo que falta para empezar: datos y decisiones
 
+> **Superado.** Las decisiones de este archivo se revisaron el 2026-12-06 y las vigentes están en `conclusiones-datos.md` y `decisiones-2026-12-06.md`. Se conserva como registro de lo que se verificó en las fuentes.
+
 Estado al 2026-12-06. Producto: gemelo digital de evacuación (El Olivar / Villa Independencia, Viña del Mar, caso 2024 + aluvión Las Condes 2026).
 
 ---
@@ -61,6 +63,8 @@ Lo que **no** está listo: ningún dato de entrada del modelo. Los seis bloquean
 
 **Decisión (2026-12-06):** FIRMS con clave MAP_KEY (registro gratuito). VIIRS para 2-3 feb 2024.
 
+**Reemplazada:** ver conclusiones-datos.md, punto 2.
+
 ---
 
 ## 3. Población por manzana
@@ -83,6 +87,8 @@ Lo que **no** está listo: ningún dato de entrada del modelo. Los seis bloquean
 
 **Decisión (2026-12-06):** Censo 2024 vía JSON directo. Edificios OSM × 3,5 como respaldo.
 
+**Reemplazada:** ver conclusiones-datos.md, punto 3.
+
 ---
 
 ## 4. Polígono del cerro, 4 sectores y 3 destinos
@@ -96,6 +102,8 @@ Lo que **no** está listo: ningún dato de entrada del modelo. Los seis bloquean
 2. **Polígono desde OSM** — usar un barrio/subida de OSM como aproximación del cerro. No es lo mismo que el polígono real.
 
 **Recomendación:** Equipo dibuja. Es el único camino.
+
+**Reemplazada:** ver conclusiones-datos.md, punto 4.
 
 ---
 
@@ -119,6 +127,8 @@ Lo que **no** está listo: ningún dato de entrada del modelo. Los seis bloquean
 
 **Decisión (2026-12-06):** Supuestos declarados. Valores del doc como supuestos: 70% obedece, 15-50 min de distribución, auto/pie 30/70, % sale antes y % no sale a calibrar.
 
+**Reemplazada:** ver conclusiones-datos.md, punto 5.
+
 ---
 
 ## 6. Aluvión Las Condes (8 oct 2026)
@@ -138,6 +148,8 @@ Lo que **no** está listo: ningún dato de entrada del modelo. Los seis bloquean
 
 **Decisión (2026-12-06):** Calles de la prensa a ~17:00 ±10 min. Monseñor Álvaro del Portillo → General Blanche (eje principal) + perpendiculares San Ramón, Antonio Valech, Francisco Bulnes Correa, Camino Otoñal.
 
+**Reemplazada:** ver conclusiones-datos.md, punto 6.
+
 ---
 
 ## 7. Elevación (DEM 30 m)
@@ -153,6 +165,8 @@ Lo que **no** está listo: ningún dato de entrada del modelo. Los seis bloquean
 
 **Recomendación:** Copernicus si hay tiempo; si no, ignorar y declarar.
 
+**Reemplazada:** ver conclusiones-datos.md, punto 7.
+
 ---
 
 ## 8. Campamentos
@@ -166,6 +180,8 @@ Lo que **no** está listo: ningún dato de entrada del modelo. Los seis bloquean
 2. **Declarar como límite principal** — 2.175 techos no representados.
 
 **Decisión (2026-12-06):** Declarar como límite principal. 2.175 techos no representados; declarar en la app y en la presentación.
+
+**Reemplazada:** ver conclusiones-datos.md, punto 8.
 
 ---
 
