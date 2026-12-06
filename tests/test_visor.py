@@ -66,7 +66,10 @@ def test_datos_del_mapa():
     assert len(d['tramos']) == 2
     assert list(d['cierre'].values()) == [40.0]
     assert d['frentes'][0]['t'] == 30.0
-    assert len(d['cuadros']) == len(res['serie'])
+    # la línea de tiempo termina poco después del resultado final: es un prefijo de la serie
+    ts = [c['t'] for c in d['cuadros']]
+    assert ts and ts == [f['t'] for f in res['serie']][:len(ts)]
+    assert ts[-1] >= max(e['t'] for e in d['eventos'])
     html = html_visor(d)
     assert '/*__DATOS__*/' not in html
     assert json.dumps(d['alerta']) in html
@@ -147,3 +150,19 @@ def test_javascript_valido():
         subprocess.run(['node', '--check', path], check=True, capture_output=True)
     finally:
         os.unlink(path)
+
+
+def test_puntos_y_eventos_del_relato():
+    from src.visor.mapa import _eventos
+    gemelo = {'sectores': [{'id': 'S1', 'nombre': 'Sur · salida por A',
+                            'polygon': 'POLYGON ((0 0, 1 0, 1 1, 0 1, 0 0))'}]}
+    grupos = [{'id': 'S1', 'sector': 'S1', 'campamento': False, 'n': 10, 'total': 100}]
+    cuadros = [{'t': float(t), 'ev': ev, 'ri': ri, 'ca': ca, 'sg': [[ev, ri, ca]]}
+               for t, ev, ri, ca in ((-2, 0, 0, 0), (0, 0, 0, 10), (5, 30, 10, 40), (10, 60, 20, 0), (15, 60, 20, 0))]
+    ev = _eventos(gemelo, cuadros, grupos, [], {}, 'el fuego', 100)
+    tipos = [e['tipo'] for e in ev]
+    assert tipos[0] == 'alerta' and tipos[-1] == 'final'
+    assert [e['t'] for e in ev] == sorted(e['t'] for e in ev)
+    final = ev[-1]
+    assert final['t'] == 10.0  # cuando las cifras dejan de cambiar
+    assert '60 personas a salvo' in final['texto'] and '20 en riesgo' in final['texto']
