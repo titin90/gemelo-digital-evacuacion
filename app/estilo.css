@@ -59,9 +59,23 @@ section[data-testid="stSidebar"] .block-container { padding-top: 1.5rem; }
 .limites ul { margin: 6px 0 0; padding-left: 18px; }
 
 /* Pestañas */
-.stTabs [data-baseweb="tab-list"] { gap: 26px; border-bottom: 1px solid var(--line); margin-top: 18px; }
-.stTabs [data-baseweb="tab"] { padding: 10px 0; font-weight: 500; }
-.stTabs [data-baseweb="tab"] p { font-size: 14.5px; }
+/* Barra de pestañas en el color primario, fija arriba al bajar por la página */
+.stTabs [data-baseweb="tab-list"] {
+  gap: 4px; margin-top: 18px; padding: 6px 6px 0; background: var(--navy); border-radius: 8px 8px 0 0;
+  border-bottom: 0; position: sticky; top: 0; z-index: 990; box-shadow: 0 2px 6px rgba(15, 23, 42, .15);
+}
+.stTabs [data-baseweb="tab"] {
+  padding: 10px 18px; font-weight: 500; border-radius: 6px 6px 0 0; background: transparent; transition: background .15s;
+}
+.stTabs [data-baseweb="tab"] p { font-size: 14.5px; color: #dbe4f0; }
+.stTabs [data-baseweb="tab"]:hover { background: rgba(255, 255, 255, .12); }
+.stTabs [data-baseweb="tab"]:hover p { color: #fff; }
+.stTabs [data-baseweb="tab"][aria-selected="true"] { background: #fff; }
+.stTabs [data-baseweb="tab"][aria-selected="true"] p { color: var(--navy); font-weight: 600; }
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none; }
+/* la barra de Streamlit es transparente: que no tape a la barra fija */
+header[data-testid="stHeader"] { pointer-events: none; }
+header[data-testid="stHeader"] * { pointer-events: auto; }
 .intro { color: var(--mut); font-size: 14.5px; margin: 6px 0 16px; max-width: 900px; }
 
 /* Estado inicial */
