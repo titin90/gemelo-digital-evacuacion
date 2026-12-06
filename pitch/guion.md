@@ -19,11 +19,11 @@ Láminas: `pitch/index.html` (flechas para avanzar, N = notas, F = pantalla comp
 
 *Imagen: la fila de autos quemados. 3 segundos en silencio.*
 
-Estos autos no chocaron. / Estaban haciendo fila. //
+Estos autos no chocaron. / Estaban intentando arrancar. //
 Viña del Mar, 2024. /
 Todo el cerro intentó salir a la vez, por las mismas calles. /
-Cuando sonó la alerta, el fuego ya venía por la quebrada. /
-Y nadie sabía hacia dónde ir.
+Cuando sonó la alerta, el fuego ya era inminente. /
+Todos querían evacuar, / y nadie sabía hacia dónde ir.
 
 ## 0:22–0:37 · Qué hacemos
 
@@ -106,7 +106,7 @@ Cada afirmación del pitch con su respaldo. ✔ = verificado al escribir el guio
 | --- | --- |
 | La fila de autos quemados (imagen) | ◐ Foto de Felipe Figueroa, [The Clinic, 10 feb 2024](https://www.theclinic.cl/2024/02/10/historia-detras-foto-mas-impactante-incendio-vina-del-mar-achupallas/): tres filas de autos que no alcanzaron a salir en la evacuación de Achupallas, que tardó cerca de hora y media. La nota no se pudo abrir: confirmar el pie de foto. |
 | Todo el cerro intentó salir a la vez, por las mismas calles | ✔ [Informe de daños CIGIDEN, 15 feb 2024](https://cigiden.cl/wp-content/uploads/2026/08/CIGIDEN_2024_IncendiosVinadelMar_v04.pdf): «mucha congestión vehicular»; «se generó un desorden, entre quienes quisieron evacuar en vehículos y otros a pie»; entre los factores que agravaron la evacuación, «la irregularidad del trazado de calles» y «la falta de diseño urbano resiliente (vías de evacuación…)». |
-| Cuando sonó la alerta, el fuego ya venía por la quebrada | ✔ CIGIDEN, sección Villa Independencia (Achupallas): «Estábamos todos evacuando por el tema de alarma, y ya veíamos que el fuego venía por la quebrada». |
+| Cuando sonó la alerta, el fuego ya era inminente | ✔ CIGIDEN, sección Villa Independencia (Achupallas): «Estábamos todos evacuando por el tema de alarma, y ya veíamos que el fuego venía por la quebrada». |
 | Nadie sabía hacia dónde ir | ✔ CIGIDEN: «la alerta SAE no se recibió o generó confusión en la evacuación»; en El Olivar la alerta sonó pero «no vino acompañada de indicaciones de evacuación (por ejemplo vías de evacuación o zonas seguras)»; en Villa Independencia, «no saber hacia dónde dirigirse». |
 
 ### Qué hacemos
