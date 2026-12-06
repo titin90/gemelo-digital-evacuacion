@@ -14,10 +14,10 @@ Consigue los insumos que el código de los otros flujos va a usar (perímetro e 
 
 | # | Tarea | Depende de | Estado |
 | --- | --- | --- | --- |
-| C1 | Perímetro e isócronas 2024; preguntar por los datos GOES | — | Borrador hecho: falta revisión a mano, H8 y validar con A2 |
+| C1 | Perímetro e isócronas 2024; preguntar por los datos GOES | — | Borrador hecho y con formato válido (frentes cerrados, anidados, el último = perímetro). Falta revisión a mano, H8 y validar con A2. **Ojo:** las isócronas entran a la zona entre 18:40 y 19:00, y los cierres GOES (`cierres_vina_2024.json`) cierran 4.319 tramos a las 18:20: decidir cuál manda |
 | C2 | Documentación al día (tabla de supuestos en `producto.md`) | — | Hecho |
-| C3 | Aluvión: insumos, cierres escalonados, escenario | Código: —. Datos: B1 y B3 en `main` | Código, tests y escenario hechos; insumos en borrador (revisar la boca); faltan los datos (I-3) |
-| C4 | Campamentos: insumos y módulo de población por sector | Código: —. Datos: B2 y B3 | Catastro de Minvu descargado, módulo y tests hechos; faltan las huellas (B3) para 14 campamentos sin hogares y los sectores reales (B2) |
+| C3 | Aluvión: insumos, cierres escalonados, escenario | Código: —. Datos: B1 y B3 en `main` | Hecho con insumos en borrador: trayectoria, zona, sectores y destinos (`scripts/aluvion_sectores_destinos.py`). Datos I-3 generados (abajo). Falta revisar en el mapa la boca, los destinos y los 2 sumideros, que quedan cerca del extremo aguas abajo (P6-S3) |
+| C4 | Campamentos: insumos y módulo de población por sector | Código: —. Datos: B2 y B3 | Hecho. Con los sectores reales, 3.523 personas en campamentos (NE y SE). De los 14 sin hogares, solo 3 tocan los sectores y en parte: con la densidad mediana del catastro (16,9 hogares/ha) serían ~26 personas, así que quedan en 0 sin buscar huellas (límite declarado) |
 
 C1 conviene hacerlo primero: A2 queda programado con datos sintéticos y espera estas isócronas para la corrida real.
 

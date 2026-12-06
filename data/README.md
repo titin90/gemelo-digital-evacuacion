@@ -59,6 +59,11 @@ python scripts/filter_pbf.py --area insumos/area_grafo_aluvion.geojson --salida 
 python scripts/dem.py --area insumos/area_grafo_aluvion.geojson --salida data/aluvion_2026/dem.tif
 python scripts/build_grafo.py --entrada data/aluvion_2026/cerro.osm --salida-dir data/aluvion_2026 --dem data/aluvion_2026/dem.tif
 python scripts/poblacion_censo2017.py --area insumos/area_grafo_aluvion.geojson --salida data/aluvion_2026/poblacion_2017.geojson
+python scripts/aluvion_sectores_destinos.py   # borrador de sectores y destinos en altura (solo si no existen)
+python -m src.generador.rutas --data-dir data/aluvion_2026 --zona insumos/zona_evacuacion_aluvion.geojson \
+    --area insumos/area_grafo_aluvion.geojson --destinos insumos/destinos_aluvion.geojson \
+    --sectores insumos/sectores_aluvion.geojson
+python scripts/cierres_aluvion.py --cauce insumos/cauce_aluvion.geojson
 ```
 
 `construir_gemelo(data_dir, zona=...)` toma la población de `<data_dir>/poblacion_2017.geojson`.

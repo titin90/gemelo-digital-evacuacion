@@ -15,6 +15,9 @@ Todos en GeoJSON con coordenadas lon/lat (EPSG:4326), como los exporta [geojson.
 | `zona_evacuacion_aluvion.geojson` | Zona del aluvión en San Carlos de Apoquindo | — | Punto 6, paso A |
 | `trayectoria_aluvion.geojson` | Línea del flujo desde la boca de Quebrada Honda | `hora` en el punto de inicio (`2026-10-08T16:50:00-03:00`) | Punto 6, paso B |
 | `cauce_aluvion.geojson` | Quebrada Honda en OSM: cauce natural y canalizado (lo genera `scripts/aluvion_borrador.py`) | `tipo` (`natural` o `canalizado`) | Punto 6, P6-M3 (buffer de 50 m) |
+| `area_grafo_aluvion.geojson` | Zona del aluvión + 1,5 km (lo genera `scripts/area_grafo.py`) | `zona`, `buffer_m`, `crs_buffer` | Punto 6, paso A |
+| `sectores_aluvion.geojson` | 2 sectores, uno a cada lado del cauce (borrador de `scripts/aluvion_sectores_destinos.py`) | `id`, `nombre` | Punto 6, paso E |
+| `destinos_aluvion.geojson` | Destinos en altura a cada lado del cauce, ninguno aguas abajo (mismo script) | `id`, `tipo`, `direccion`, `area_m2`, `sobre_cauce_m` | Punto 6, paso E; P6-S3 |
 | `campamentos.geojson` | Polígonos del catastro de campamentos de Minvu (lo genera `scripts/campamentos_minvu.py`) | `nombre`, `folio`, `familias` (hogares del catastro, si hay), `catastro` | Punto 8, paso A |
 
 Las isócronas deben ser **frentes cerrados** (polígonos o líneas cuyo último punto es igual al primero) que no se cruzan; la última coincide con el perímetro.

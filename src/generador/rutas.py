@@ -271,9 +271,11 @@ def guardar_catalogo(catalogo, path='data/catalogo_rutas.json'):
     return out
 
 
-def construir_catalogo(data_dir='data'):
+def construir_catalogo(data_dir='data', **kwargs_gemelo):
+    """`kwargs_gemelo` va a `construir_gemelo` (zona, area, destinos, sectores_manual) para
+    otros casos; sin ellos, Viña."""
     data_dir = Path(data_dir)
-    gemelo, G_autos, G_pie = construir_gemelo(data_dir)
+    gemelo, G_autos, G_pie = construir_gemelo(data_dir, **kwargs_gemelo)
     sectores = gemelo['sectores']
     destinos = gemelo['destinos']
     catalogo = {
@@ -289,8 +291,18 @@ def construir_catalogo(data_dir='data'):
 
 
 if __name__ == '__main__':
-    catalogo = construir_catalogo()
-    out = guardar_catalogo(catalogo)
+    import argparse
+    ap = argparse.ArgumentParser(description='Gemelo y catálogo de rutas de un caso')
+    ap.add_argument('--data-dir', default='data')
+    ap.add_argument('--zona')
+    ap.add_argument('--area')
+    ap.add_argument('--destinos')
+    ap.add_argument('--sectores')
+    args = ap.parse_args()
+    kwargs = {k: v for k, v in {'zona': args.zona, 'area': args.area, 'destinos': args.destinos,
+                                'sectores_manual': args.sectores}.items() if v}
+    catalogo = construir_catalogo(args.data_dir, **kwargs)
+    out = guardar_catalogo(catalogo, Path(args.data_dir) / 'catalogo_rutas.json')
     for modo, rutas in catalogo['modos'].items():
         errores = sum(1 for r in rutas if r.get('error'))
         print(f'{modo}: {len(rutas)} rutas ({errores} con error)')
