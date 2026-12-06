@@ -1,6 +1,6 @@
 # Pitch Ruteo · 2:40 · versión final (revisada)
 
-Láminas: `pitch/index.html` (flechas para avanzar, N = notas, F = pantalla completa). La lámina 4 es la app en vivo desde https://ruteocl.streamlit.app/.
+Láminas: `pitch/index.html` (flechas para avanzar, N = notas, F = pantalla completa). La lámina 6 es la app en vivo desde https://ruteocl.streamlit.app/.
 
 `[ ]` = pendiente · *cursiva* = acción en pantalla · `/` = pausa corta · `//` = pausa larga
 
