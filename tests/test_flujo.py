@@ -75,7 +75,7 @@ def test_capacidad_compartida_entre_sectores():
 def test_cierre_con_gente_en_el_tramo():
     G = _grafo([('o', 'd', 120.0, 10, 100.0, 1)])
     cat = _catalogo('s1', 100, 'r1', ['o-d-0'], 'd')
-    res = simular(G, cat, [{'edge': 'o-d-0', 'closes_at': 5}], P, semilla=1)
+    res = simular(G, cat, [{'edge': 'o-d-0', 'closes_at': 5, 'reaches_at': 5}], P, semilla=1)
     assert res['personas_evacuadas_por_sector']['s1'] == pytest.approx(30.0)
     assert res['personas_en_riesgo_por_sector']['s1'] == pytest.approx(70.0)
 
@@ -83,7 +83,7 @@ def test_cierre_con_gente_en_el_tramo():
 def test_cierre_en_ambos_sentidos():
     G = _grafo([('o', 'd', 120.0, 10, 100.0, 1)])
     cat = _catalogo('s1', 100, 'r1', ['o-d-0'], 'd')
-    res = simular(G, cat, [{'edge': 'd-o-0', 'closes_at': 5}], P, semilla=1)
+    res = simular(G, cat, [{'edge': 'd-o-0', 'closes_at': 5, 'reaches_at': 5}], P, semilla=1)
     assert res['personas_evacuadas_por_sector']['s1'] == pytest.approx(30.0)
     assert res['personas_en_riesgo_por_sector']['s1'] == pytest.approx(70.0)
 
@@ -95,7 +95,7 @@ def test_reruta_por_el_catalogo():
         ('r1', 'd1', ['o-v-0', 'v-d1-0'], 'auto'),
         ('r2', 'd2', ['o-v-0', 'v-d2-0'], 'auto'),
     ])
-    res = simular(G, cat, [{'edge': 'v-d1-0', 'closes_at': 1}], P, semilla=1)
+    res = simular(G, cat, [{'edge': 'v-d1-0', 'closes_at': 1, 'reaches_at': 1}], P, semilla=1)
     assert res['personas_evacuadas_por_sector']['s1'] == pytest.approx(100.0)
     assert res['personas_en_riesgo_por_sector'].get('s1', 0.0) == pytest.approx(0.0)
     assert res['tiempo_evacuacion'] == pytest.approx(2.0, abs=0.01)
@@ -109,7 +109,7 @@ def test_reruta_por_el_grafo():
         ('r1', 'd1', ['o-v-0', 'v-d1-0'], 'auto'),
         ('r2', 'd2', ['o-w-0', 'w-d2-0'], 'auto'),
     ])
-    res = simular(G, cat, [{'edge': 'v-d1-0', 'closes_at': 1}], P, semilla=1)
+    res = simular(G, cat, [{'edge': 'v-d1-0', 'closes_at': 1, 'reaches_at': 1}], P, semilla=1)
     assert res['personas_evacuadas_por_sector']['s1'] == pytest.approx(100.0)
     assert res['personas_en_riesgo_por_sector'].get('s1', 0.0) == pytest.approx(0.0)
 
@@ -121,7 +121,7 @@ def test_atrapados():
         ('r1', 'd1', ['o-v-0', 'v-d1-0'], 'auto'),
         ('r2', 'd2', ['o-w-0', 'w-d2-0'], 'auto'),
     ])
-    res = simular(G, cat, [{'edge': 'v-d1-0', 'closes_at': 1}], P, semilla=1)
+    res = simular(G, cat, [{'edge': 'v-d1-0', 'closes_at': 1, 'reaches_at': 1}], P, semilla=1)
     assert res['personas_en_riesgo_por_sector']['s1'] == pytest.approx(100.0)
     assert res['personas_evacuadas_por_sector'].get('s1', 0.0) == pytest.approx(0.0)
 

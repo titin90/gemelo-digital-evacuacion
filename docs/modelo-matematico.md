@@ -8,7 +8,7 @@ El modelo tiene cuatro partes, que se ejecutan juntas en cada paso de tiempo:
 | --- | --- | --- |
 | Demanda | ¿Cuántas personas salen, de dónde, cuándo y en qué modo? | 2 |
 | Flujo | ¿Cómo avanzan por las calles y dónde se forman colas? | 3 |
-| Amenaza | ¿Cuándo se cierra cada tramo y quién queda en riesgo? | 4 |
+| Amenaza | ¿Cuándo se cierra cada tramo, cuándo lo alcanza el fuego y quién queda en riesgo? | 4 |
 | Convergencia | ¿Por qué rutas se manda a cada sector y en qué proporción? | 5 |
 
 ---
@@ -163,21 +163,28 @@ El contrato de cierres da $c_e$ para algunos tramos. El cierre vale en **ambos s
 
 $$c_{uv} = c_{vu} = \min\{\text{cierres de } (u,v) \text{ o } (v,u)\}, \qquad c_e = \infty \text{ si no hay cierre}$$
 
-Un tramo está cerrado en $t$ si $t \ge c_e$.
+Un tramo está **cerrado preventivamente** en $t$ si $t \ge c_e$. El contrato calcula $c_e$ con un margen ($m$ = 100 m): el cierre llega antes que el fuego.
 
-**(R1) Atrapados por el cierre.** Al inicio del paso $k$, quien está en un tramo que se cierra queda en riesgo:
+Cada tramo tiene además su **alcance** $a_e$, el minuto en que el fuego llega al tramo mismo (`reaches_at`, calculado desde el raster de llegada con el radio de una celda). Vale en ambos sentidos como el cierre, y:
 
-$$t_k \ge c_e \;\Rightarrow\; R \mathrel{+}= n_e(t_k), \quad n_e(t_k) = 0$$
+$$a_e = \begin{cases} \texttt{reaches\_at} & \text{si el contrato lo trae} \\ \infty & \text{si trae } \texttt{reaches\_at = null} \text{ (el fuego nunca llega)} \\ c_e + N & \text{si no trae la clave } (N = 5 \text{ min, a calibrar}) \end{cases}$$
 
-**(R2) No se entra a un camino cerrado.** Al entrar a un tramo, ningún tramo del camino que falta puede estar cerrado:
+El cierre preventivo sirve para **definir rutas** (salida, convergencia y reruteo de quien no ha salido). El alcance decide **quién queda en riesgo**. Si la ruta ya está definida, se sigue.
 
-$$\forall e \in \rho_j:\ t_k < c_e$$
+**(R1) Atrapados por el fuego.** Al inicio del paso $k$, quien está en un tramo alcanzado queda en riesgo:
 
-Si eso no se cumple, el paquete se reruta desde el nodo donde está.
+$$t_k \ge a_e \;\Rightarrow\; R \mathrel{+}= n_e(t_k), \quad n_e(t_k) = 0$$
+
+**(R2) Entrada a un camino.**
+
+- *Al salir del origen*, ningún tramo del camino puede estar cerrado preventivamente: $\forall e \in \rho_j:\ t_k < c_e$.
+- *En camino*, al pasar al tramo siguiente, ningún tramo del camino que falta puede estar alcanzado: $\forall e \in \rho_j:\ t_k < a_e$. Los tramos cerrados preventivamente se pueden seguir usando.
+
+Si no se cumple, el paquete se reruta desde el nodo donde está (R3), evitando los tramos cerrados (al salir) o alcanzados (en camino).
 
 **(R3) Reruteo**, en este orden:
-1. el resto de una ruta del catálogo de su sector y modo que pase por ese nodo y esté abierta (la más rápida);
-2. el camino abierto más rápido en $G_m$ hasta un destino de $\mathcal{D}_{s,m}$;
+1. el resto de una ruta del catálogo de su sector y modo que pase por ese nodo y no tenga tramos bloqueados (la más rápida);
+2. el camino más rápido en $G_m$ sin tramos bloqueados hasta un destino de $\mathcal{D}_{s,m}$;
 3. si no hay ninguno, el paquete queda atrapado y en riesgo.
 
 ---

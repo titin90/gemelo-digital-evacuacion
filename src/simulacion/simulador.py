@@ -32,6 +32,8 @@ DEFAULT_PARAMS = {
     'pct_presentes': 1.0,
     'control_mediana_max': 75,
     'margen_distancia': 100,
+    # si un cierre no trae reaches_at: el fuego alcanza el tramo N min después del cierre preventivo (100 m a ~20 m/min); a calibrar
+    'minutos_alcance_tras_cierre': 5,
     'duracion': 180,
     'paso': 1,
     # metros de tramo por persona en cola; a calibrar (auto: 7,5 m por vehículo / 2,5 personas; pie: 4 personas/m² en 1 m de ancho)
@@ -328,6 +330,10 @@ class Simulador:
         """Un tramo está cerrado en t si t >= su cierre (ambos sentidos)."""
         return t >= self.cierre_min.get(par(edge), float('inf'))
 
+    def _alcanzado(self, edge, t):
+        """Un tramo está alcanzado en t si t >= su alcance (ambos sentidos)."""
+        return t >= self.alcance_min.get(par(edge), float('inf'))
+
     def _t(self, edge, modo):
         modo = _normalizar_modo(modo)
         key = (edge, modo)
@@ -352,7 +358,9 @@ class Simulador:
 
     def _parse_cierres(self, cierres):
         hora_alerta = self.parametros.get('hora_alerta')
+        minutos_extra = float(self.parametros.get('minutos_alcance_tras_cierre', 5))
         parsed = []
+        alcance = {}
         for c in cierres:
             if isinstance(c, dict):
                 edge = c.get('edge')
@@ -370,6 +378,25 @@ class Simulador:
             else:
                 continue
             parsed.append((edge, minutes))
+            if 'reaches_at' in c:
+                ra = c.get('reaches_at')
+                if ra is None:
+                    # nunca alcanza: no se agrega
+                    continue
+                if isinstance(ra, (int, float)):
+                    alcance_min = float(ra)
+                elif isinstance(ra, str):
+                    alcance_min = _iso_to_minutes(ra, hora_alerta)
+                    if alcance_min is None:
+                        continue
+                else:
+                    continue
+            else:
+                alcance_min = minutes + minutos_extra
+            p = par(edge)
+            if p not in alcance or alcance_min < alcance[p]:
+                alcance[p] = alcance_min
+        self.alcance_min = alcance
         return parsed
 
     # ---- rutas ----
@@ -529,22 +556,34 @@ class Simulador:
         return None
 
     # ---- paquetes ----
-    def _entrar(self, grupo, camino, a, personas, t):
+    def _entrar(self, grupo, camino, a, personas, t, en_ruta=False):
         """R2 y R3: crea un paquete para 'personas' que entran a camino[0].
 
-        Si algún tramo del camino está cerrado, reruta desde el nodo donde está
-        (el u de camino[0]); si no hay camino abierto, las personas quedan en riesgo.
+        Salida desde el origen (en_ruta=False): si algún tramo del camino está
+        cerrado (preventivamente), reruta desde el nodo donde está; si no hay
+        camino abierto, las personas quedan en riesgo. En camino (en_ruta=True):
+        solo reruta si algún tramo del camino que falta está alcanzado por el
+        fuego; los tramos cerrados preventivamente se pueden usar.
         Devuelve el paquete (o None si quedaron en riesgo).
         """
         g = self._grupos[grupo]
         modo = g.modo
-        if any(self._cerrado(e, t) for e in camino):
-            u = parse_edge_id(camino[0])[0]
-            nuevo = self._reruta(grupo, u, t)
-            if nuevo is None:
-                g.at_risk += personas
-                return None
-            camino = nuevo
+        if en_ruta:
+            if any(self._alcanzado(e, t) for e in camino):
+                u = parse_edge_id(camino[0])[0]
+                nuevo = self._reruta(grupo, u, t, bloqueado=self._alcanzado)
+                if nuevo is None:
+                    g.at_risk += personas
+                    return None
+                camino = nuevo
+        else:
+            if any(self._cerrado(e, t) for e in camino):
+                u = parse_edge_id(camino[0])[0]
+                nuevo = self._reruta(grupo, u, t)
+                if nuevo is None:
+                    g.at_risk += personas
+                    return None
+                camino = nuevo
         if not camino:
             g.at_risk += personas
             return None
@@ -552,8 +591,13 @@ class Simulador:
         self._seq += 1
         return pkg
 
-    def _reruta(self, grupo, u, t):
-        """Resto de ruta del catálogo desde u, o el camino más rápido en el grafo."""
+    def _reruta(self, grupo, u, t, bloqueado=None):
+        """Resto de ruta del catálogo desde u, o el camino más rápido en el grafo.
+
+        'bloqueado' decide si un tramo no se puede usar (por defecto: _cerrado).
+        """
+        if bloqueado is None:
+            bloqueado = self._cerrado
         g = self._grupos[grupo]
         modo = g.modo
         sector = g.sector_rutas
@@ -569,7 +613,7 @@ class Simulador:
                 eu, _, _ = parse_edge_id(e)
                 if eu == u:
                     resto = tramos[i:]
-                    if not any(self._cerrado(e2, t) for e2 in resto):
+                    if not any(bloqueado(e2, t) for e2 in resto):
                         total = sum(self._t(e2, modo) for e2 in resto)
                         if mejor_total is None or total < mejor_total:
                             mejor_total = total
@@ -577,7 +621,7 @@ class Simulador:
                     break
         if mejor_resto is not None:
             return mejor_resto
-        # camino más rápido en el grafo del modo, sin tramos cerrados
+        # camino más rápido en el grafo del modo, sin tramos bloqueados
         grafo = self._grafo_para(modo)
         destinos = self._destinos.get((sector, modo), set())
         if not destinos:
@@ -585,7 +629,7 @@ class Simulador:
         multi = grafo.is_multigraph()
 
         def peso(uu, vv, data):
-            if self._cerrado(tramo_id(uu, vv, 0), t):
+            if bloqueado(tramo_id(uu, vv, 0), t):
                 return None
             if multi:
                 return min(d.get('time', float('inf')) for d in data.values())
@@ -635,10 +679,10 @@ class Simulador:
         self._proxima = 0.0
         t = t0
         while t < duracion:
-            # 1. cierres: quien está en un tramo que se cierra queda en riesgo
+            # 1. cierres: quien está en un tramo alcanzado queda en riesgo
             paquetes = []
             for pkg in self._paquetes:
-                if self._cerrado(pkg.camino[0], t):
+                if self._alcanzado(pkg.camino[0], t):
                     grupos[pkg.grupo].at_risk += pkg.personas
                 else:
                     paquetes.append(pkg)
@@ -749,7 +793,7 @@ class Simulador:
                     if g.at_destino + g.at_risk >= g.tamano - 1e-6 and g.fin_t is None:
                         g.fin_t = x
                 else:
-                    new_pkg = self._entrar(pkg.grupo, pkg.camino[1:], x, q, t)
+                    new_pkg = self._entrar(pkg.grupo, pkg.camino[1:], x, q, t, en_ruta=True)
                     if new_pkg is not None:
                         if new_pkg.listo < t + paso:
                             heapq.heappush(heap, (new_pkg.listo, new_pkg.seq, new_pkg))
@@ -839,6 +883,7 @@ class Simulador:
             'control_salida': control_salida(p),
             'salida_previa': 'distancia_al_fuego' if p.get('llegada_fuego_sector') is not None else 'aleatoria',
             'convergencia': historial,
+            'alcance_por_tramo_min': len(self.alcance_min),
             'rutas_tramos': {rid: {'modo': r['modo'], 'tramos': r['tramos_ids']}
                              for rid, r in self.rutas_conv.items()},
             'grupos': [
