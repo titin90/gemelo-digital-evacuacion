@@ -190,7 +190,7 @@ Cada $\Delta_c$ minutos, desde $t = 0$, el sistema recalcula el plan con estos d
 | --- | --- |
 | $d_{s,m}(t)$ | Personas que aún no salen: $\sum N_g$ sobre los grupos de $(s, m)$ que no han salido y tienen $\tau_g < \infty$ |
 | $\bar\tau_{s,m}(t)$ | Salida del último de ellos: $\max \tau_g$ sobre esos grupos ($t$ si no queda ninguno) |
-| $Q_r(t)$ | Mayor ocupación actual en los tramos de la ruta: $\max_{e \in r} n_e(t)$ |
+| $Q_r(t)$ | Mayor ocupación actual en los tramos de la ruta, solo del modo de la ruta: $\max_{e \in r} n_{e,m}(t)$ |
 | $C_r$ | Capacidad del cuello de la ruta: $\min_{e \in r} C_e$ |
 
 **(M1) Margen de la ruta $r$ si recibe la fracción $f$ de la demanda de su sector**
@@ -209,15 +209,21 @@ $$f_r = \frac{C_r}{\sum_{r' \in A} C_{r'}}, \qquad \sum_{r \in A} f_r = 1$$
 
 Con este reparto, la espera por la demanda nueva es **igual en todas las rutas del conjunto**: $f_r\,d / C_r = d / \sum_{A} C$. Es más corta que mandar a todos por una sola ruta: $d/\sum_A C < d/C_r$.
 
+**(M3b) Tiempo estimado de evacuación del conjunto.** Repartir acorta la espera, pero puede mandar gente por rutas más largas. El conjunto se evalúa por el momento en que termina su ruta más tardía:
+
+$$E(A, t) = \max_{r \in A} \Big[\, T_r + \frac{f_r\,d_{s,m} + Q_r}{C_r} \Big], \qquad T_r = \sum_{e \in r} T_e$$
+
+Con poca demanda gana la ruta más rápida sola; con mucha, conviene repartir, porque la espera baja más de lo que sube el viaje. Así el reparto es **adaptativo**.
+
 **(M4) Factibilidad.** Un conjunto es factible si todas sus rutas cumplen el umbral con su fracción:
 
 $$\mathrm{M}(A, t) = \min_{r \in A} M_r(f_r, t) \;\ge\; \theta$$
 
 **(M5) Plan del cerro.** Para cada modo, se elige un conjunto $A_s$ por sector entre sus opciones $\mathcal{O}_s$: las $K$ mejores combinaciones factibles de sus $K$ rutas sobrevivientes de mayor margen. Gana el plan que maximiza, **en este orden**:
 
-$$\Big(\ \big\lfloor \min_s \mathrm{M}(A_s) \big\rfloor,\quad -X(A),\quad \sum_s \sum_{r \in A_s} C_r\ \Big)$$
+$$\Big(\ \big\lfloor \min_s \mathrm{M}(A_s) \big\rfloor,\quad -X(A),\quad -\sum_s E(A_s)\ \Big)$$
 
-donde $X(A)$ cuenta los tramos (como pares sin sentido) que aparecen en rutas de dos o más sectores distintos. Es decir: primero el peor margen del cerro, en minutos enteros; luego, los menos cruces entre sectores; luego, la mayor capacidad total.
+donde $X(A)$ cuenta los tramos (como pares sin sentido) que aparecen en rutas de dos o más sectores distintos. Es decir: primero el peor margen del cerro, en minutos enteros; luego, los menos cruces entre sectores; luego, el menor tiempo estimado de evacuación (M3b). Las opciones de cada sector se ordenan igual: margen, tiempo estimado y menos rutas.
 
 **(M6) Histéresis.** Si el conjunto vigente $A_s(t - \Delta_c)$ sigue siendo factible, se mantiene.
 
@@ -275,6 +281,7 @@ Indicadores que entrega la simulación:
 6. **Destinos sin capacidad.** Un destino recibe a todos los que llegan. Un destino queda «cerrado» solo cuando se cierran los tramos que llegan a él.
 7. **Reruteo informado.** Quien encuentra su camino cerrado conoce los cierres vigentes, pero no los futuros.
 8. **Comportamiento homogéneo por sector** hasta A5.
+9. **Espera como si toda la demanda llegara a la vez.** M1 y M3b usan $d / \sum C$ aunque las salidas se reparten en el tiempo. Sobrevalora repartir por rutas más largas cuando la demanda es alta (con ×10 población, 99 min con convergencia contra 90 sin ella). Mejoras anotadas en A0d (`tareas/flujo-A.md`): espera $\max(0,\ t + d/\sum C - \bar\tau)$ y/o reportar la corrida con y sin convergencia.
 
 ---
 

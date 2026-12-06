@@ -15,6 +15,7 @@ Implementa la convergencia de rutas y hace que la amenaza entre de verdad en la 
 | A0a | Módulos puros: ids de tramo (`tramos.py`), margen, reparto y plan del cerro (`convergencia.py`) | [A0, parte A0a](A0-convergencia.md) | — | Pendiente |
 | A0c | Modelo de flujo: paquetes con tiempo de viaje, capacidad compartida entre grupos, reruteo, obediencia solo con la alerta, marca de cola desbordada | [A0, parte A0c](A0-convergencia.md) | A0a | Pendiente |
 | A0b | Convergencia y reparto dentro del simulador; escenario; mapa de convergencia en la app | [A0, parte A0b](A0-convergencia.md) | A0a, A0c | Pendiente |
+| A0d *(mejora deseable)* | Espera con salidas repartidas y/o comparar con y sin convergencia. Se decide comparando con la población real | [A0d](#a0d--mejoras-deseables-de-la-convergencia) (abajo) | A0b, integración I-1 | Opcional |
 | A1 | Cierres en la app, ambos sentidos, adelantar/atrasar, confianza mínima; barrido real del reloj de decisión | [T03](T03-cierres-y-reloj.md) + A1b (abajo) | A0 | Pendiente |
 | A2 | Isócronas → raster de llegada de 10 m → cierres por tramo | [T06](T06-isocronas-a-cierres.md) | A0 (orden) | Pendiente |
 | A3 | Salida antes de la alerta cuando el fuego queda a 1 km | [T07](T07-salida-espontanea.md) | A1, A2 | Pendiente |
@@ -23,6 +24,29 @@ Implementa la convergencia de rutas y hace que la amenaza entre de verdad en la 
 | A6 *(opcional)* | Spillback: capacidad de almacenamiento por tramo, entrada condicionada a espacio, espera en el origen y regla anti-bloqueo (estilo MATSim). Se decide con la marca de cola desbordada y la población real | Por escribir | A0, integración I-1 | Opcional |
 
 A0 va primero, en el orden A0a → A0c → A0b: es el núcleo del producto (modelo en [docs/modelo-matematico.md](../docs/modelo-matematico.md)) y A1 usa sus ids de tramo (`src/simulacion/tramos.py`). A6 es una mejora opcional, después de tener el modelo base funcionando. Después, A1 y A2 no comparten archivos y se pueden hacer en cualquier orden.
+
+## A0d · Mejoras deseables de la convergencia
+
+**Estado:** anotada, no se implementa todavía. Se decide comparando ambas opciones cuando B entregue la población real (integración I-1).
+
+**Problema observado (2026-12-06, catálogo real, `tiempo_salida` 15–50):**
+
+| Población por sector | Evacuación con convergencia | Sin convergencia | Simulación con / sin |
+| --- | --- | --- | --- |
+| 300 (provisoria) | 81 min | 81 min | 0,51 s / 0,17 s |
+| 3.000 (×10) | 99 min | 90 min | 0,88 s / 0,32 s |
+
+Con ×10, el plan reparte SW a pie 50/50 entre la principal y una alternativa más larga, y ese sector termina en 99 min en vez de 90. La causa: la espera de M1 y M3b es `d / ΣC`, como si toda la demanda pendiente llegara al cuello a la vez. En realidad la gente sale repartida en ~35 min y el cuello la va despachando, así que el modelo sobrevalora repartir por rutas más largas (y el margen M1 queda más conservador de lo necesario).
+
+**Opción 1 · Espera con salidas repartidas.** Si el cuello empieza a despachar en `t` y el último sale en `τ̄`, la cola se vacía en `max(τ̄, t + d/ΣC)`; la espera adicional es
+
+`espera = max(0, t + (f·d + Q)/C − τ̄)`
+
+en M1 (`margen_ruta`) y M3b (`tiempo_conjunto`). Requiere agregar `t` al `ctx`, cambiar unas pocas líneas de `convergencia.py` y recalcular a mano los tests 1, 3, 5 y 8 de A0a. Costo de simulación: igual que hoy.
+
+**Opción 2 · Calcular con y sin convergencia y reportar ambas.** Correr la simulación dos veces (plan del sistema y «todos por la ruta más rápida») y mostrar ambos resultados: riesgo, tiempo de evacuación y, si el plan sale peor, un aviso. Es la base de la pestaña «Escenarios lado a lado» (`docs/producto.md`, salida 4). Costo: +0,2 a 0,3 s por corrida; el barrido del reloj de decisión (~60 corridas) pasa de ~50 s a ~70 s con ×10.
+
+Las dos no se excluyen: la 1 mejora el plan y la 2 lo audita.
 
 ## A1b · Datos por caso en la app (junto con A1)
 

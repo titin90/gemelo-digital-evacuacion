@@ -78,7 +78,7 @@ El **contexto** `ctx` es un dict con:
 | `cierre_min` | `{par: minuto de cierre desde la alerta}` |
 | `demanda` | `{(sector, modo): personas que aún no salen}` |
 | `t_salida_ultimo` | `{(sector, modo): minuto de salida del último que aún no sale}` |
-| `ocupacion` | `{edge_id: personas en el tramo ahora}` (todas las rutas y sectores) |
+| `ocupacion` | `{(edge_id, modo): personas en el tramo ahora}` (todos los sectores, solo ese modo) |
 
 Funciones:
 
@@ -88,7 +88,7 @@ INF = float('inf')
 def margen_ruta(ruta, ctx, fraccion=1.0) -> float
 ```
 
-Ecuación (M1) del modelo. Con `k = (ruta['sector'], ruta['modo'])`, `C = ruta['capacidad']` y `Q = max(ctx['ocupacion'].get(e, 0) for e in tramos_ids)` (0 si no hay tramos):
+Ecuación (M1) del modelo. Con `k = (ruta['sector'], ruta['modo'])`, `C = ruta['capacidad']` y `Q = max(ctx['ocupacion'].get((e, ruta['modo']), 0) for e in tramos_ids)` (0 si no hay tramos):
 
 - `espera = (fraccion * ctx['demanda'].get(k, 0) + Q) / C`; si `C <= 0`, `espera = INF`.
 - Para cada tramo `i`: `paso_i = ctx['t_salida_ultimo'].get(k, 0) + sum(tiempos[:i]) + espera`.
@@ -108,6 +108,12 @@ def margen_conjunto(rutas, ctx) -> float
 El mínimo de `margen_ruta(r, ctx, fraccion_r)` sobre las rutas del conjunto, con las fracciones de `reparto(rutas)`.
 
 ```python
+def tiempo_conjunto(rutas, ctx) -> float
+```
+
+Ecuación (M3b): `max` sobre las rutas del conjunto de `sum(tiempos) + (fraccion × demanda + Q) / capacidad`, con las fracciones de `reparto(rutas)` y `Q` como en `margen_ruta`. `INF` si alguna capacidad es ≤ 0; `INF` si el conjunto está vacío.
+
+```python
 def plan_del_cerro(candidatas, ctx, umbral, rutas_plan=3, previo=None, histeresis=True) -> dict
 ```
 
@@ -115,7 +121,7 @@ def plan_del_cerro(candidatas, ctx, umbral, rutas_plan=3, previo=None, histeresi
 - **Descarte** (paso 2): sale la ruta con `margen_ruta(r, ctx, 0.0) < umbral`. Con fracción 0 se mide si la ruta sirve aunque no se le mande nadie más.
 - **Conjuntos por clave:** toma las `rutas_plan` sobrevivientes de mayor `margen_ruta(r, ctx, 0.0)` (en empate, la que va antes en el catálogo). Forma todos sus subconjuntos no vacíos, conservando el orden de catálogo dentro de cada uno. Un conjunto es **factible** si `margen_conjunto ≥ umbral`. Ordena los factibles por:
   1. `floor(margen_conjunto)` descendente (`INF` queda `INF`);
-  2. capacidad total descendente;
+  2. `tiempo_conjunto` ascendente;
   3. menos rutas;
   4. orden de generación (`itertools.combinations` por tamaño creciente).
   
@@ -124,7 +130,7 @@ def plan_del_cerro(candidatas, ctx, umbral, rutas_plan=3, previo=None, histeresi
 - **Plan** (pasos 3 y 4): por cada modo por separado, recorre el producto (`itertools.product`) de las opciones de todas las claves del modo que tengan opciones. Gana la combinación mejor según:
   1. mayor `floor` del mínimo de `margen_conjunto` entre las claves (`INF` si todas son `INF`);
   2. menos **tramos compartidos**: cantidad de `par` distintos que aparecen en rutas de al menos dos sectores distintos;
-  3. mayor capacidad total;
+  3. menor suma de `tiempo_conjunto` de las opciones elegidas;
   4. la que aparece primero en el producto.
 - Devuelve:
 
@@ -152,14 +158,14 @@ def _ctx(cierres=None, demanda=None, ultimo=None, ocupacion=None):
 
 En los tests de `plan_del_cerro`, `umbral = 10`. Valores calculados a mano; úsalos tal cual.
 
-1. **Margen.** `r = _r('r', 'S1', ['a-b-0', 'b-c-0'], [5, 3], capacidad=20)`, `ctx = _ctx({'b-c-0': 30}, {('S1','auto'): 60}, {('S1','auto'): 10}, {'a-b-0': 40})`. Espera `(60 + 40) / 20 = 5`; paso por `b-c-0` = `10 + 5 + 5 = 20`; `margen_ruta(r, ctx) == 10`. Con `fraccion=0.5`: espera `(30 + 40) / 20 = 3,5`, margen **11,5**. Sin cierres: `inf`. Con `capacidad=0`: `-inf`.
+1. **Margen.** `r = _r('r', 'S1', ['a-b-0', 'b-c-0'], [5, 3], capacidad=20)`, `ctx = _ctx({'b-c-0': 30}, {('S1','auto'): 60}, {('S1','auto'): 10}, {('a-b-0', 'auto'): 40})`. Espera `(60 + 40) / 20 = 5`; paso por `b-c-0` = `10 + 5 + 5 = 20`; `margen_ruta(r, ctx) == 10`. Con `fraccion=0.5`: espera `(30 + 40) / 20 = 3,5`, margen **11,5**. Sin cierres: `inf`. Con `capacidad=0`: `-inf`.
 2. **Reparto.** Capacidades 30 y 10 → `{'r1': 0.75, 'r2': 0.25}`. Capacidades 0 y 0 → `0.5` cada una.
 3. **Repartir mejora el margen.** S1 con dos rutas de un tramo, `tiempos=[2]`, `capacidad=10`: `r1` `['a-x-0']` y `r2` `['a-y-0']`, ambos tramos con cierre en 40; demanda 200, último sale en 0. Solo `r1`: espera 20, margen `40 − 20 = 20`. Con ambas: fracción 0,5, espera 10, margen **30**. `plan_del_cerro` asigna `{'r1': 0.5, 'r2': 0.5}`.
 4. **Descarte.** S1 con `r1` (`['a-x-0']`, cierre 5) y `r2` (`['a-y-0']`, sin cierre), demanda 0: `r1` tiene margen 5 y se descarta; asignación `{'r2': 1.0}`, `descartadas == ['r1']`.
 5. **No factible → decisión humana.** S1 con `r1` (`['a-x-0']`, `capacidad=1`, cierre 40), demanda 100, último en 0. Con fracción 0 el margen es 40 (sobrevive: en una ruta de un tramo, `T_0 = 0`); con fracción 1, espera 100 y margen −60 (no factible). Resultado: `asignacion[('S1','auto')] is None`, `decision_humana == [('S1','auto')]`, `descartadas == []`.
 6. **Margen antes que cruces.** Sin demanda, `capacidad=10`, `rutas_plan=3`. `cierres = {'x-y-0': 51, 'r-s-0': 41}`. S1: `r1a` (`['x-y-0']`). S2: `r2a` (`['y-x-0']`: mismo par que `x-y-0`, cierre 51) y `r2b` (`['r-s-0']`). Márgenes: 51, 51 y 41. Opciones de S2: `{r2a}` (51), `{r2a, r2b}` (41, cap 20), `{r2b}` (41, cap 10). Combinaciones con `{r1a}`: con `{r2a}`, mínimo 51 y 1 cruce; con las otras, 41. Gana `{'r2a': 1.0}` aunque cruce: `tramos_compartidos == 1`.
-7. **Cruces antes que capacidad.** Igual que el 6 pero sin cierres (todo `inf`). Opciones de S2 en orden: `{r2a, r2b}` (cap 20), `{r2a}`, `{r2b}` (cap 10; empatan y queda primero `{r2a}` por orden de generación). Combinaciones: `{r2a, r2b}` cruza (cap total 30), `{r2a}` cruza (20), `{r2b}` no cruza (20). Gana `{'r2b': 1.0}`, `tramos_compartidos == 0`.
-8. **Capacidad: usar más rutas.** Sin cierres, `rutas_plan=2`. S1: `r1a` (`['a-b-0']`, capacidad 10) y `r1b` (`['c-d-0']`, capacidad 5). Opciones: `{r1a, r1b}` (15), `{r1a}` (10). Gana `{r1a, r1b}` con fracciones `2/3` y `1/3` (`pytest.approx`).
+7. **Cruces antes que tiempo.** Igual que el 6 pero sin cierres (todo `inf`) y sin demanda: todas las opciones tienen tiempo 1. Opciones de S2 en orden (menos rutas primero): `{r2a}`, `{r2b}`, `{r2a, r2b}`. Combinaciones: `{r2a}` cruza, `{r2b}` no cruza, `{r2a, r2b}` cruza. Gana `{'r2b': 1.0}`, `tramos_compartidos == 0`.
+8. **Repartir solo si acorta.** Sin cierres, `rutas_plan=2`. S1: `r1a` (`['a-b-0']`, `tiempos=[1]`, capacidad 10) y `r1b` (`['c-d-0']`, `tiempos=[3]`, capacidad 10). Con demanda 100: `tiempo_conjunto` de `{r1a}` = 1 + 100/10 = 11, de `{r1b}` = 13 y de `{r1a, r1b}` = max(1 + 5, 3 + 5) = 8 → gana `{'r1a': 0.5, 'r1b': 0.5}`. Con demanda 10: `{r1a}` = 2 y `{r1a, r1b}` = max(1,5; 3,5) = 3,5 → gana `{'r1a': 1.0}`. Sin demanda: `{'r1a': 1.0}`.
 9. **Histéresis.** Sin demanda, `rutas_plan=1`. S1: `r1a` (`['a-x-0']`, sin cierre) y `r1b` (`['a-y-0']`, cierre 30); `previo = {('S1','auto'): ['r1b']}`. Con `histeresis=True` queda `{'r1b': 1.0}` (margen 30 ≥ 10). Con `False`, `{'r1a': 1.0}` (`inf`). Con el cierre de `r1b` en 5 y `histeresis=True`, `{'r1a': 1.0}`.
 10. **Modos por separado.** S1 auto `r1a` (`['x-y-0']`) y S2 pie `r2p` (`['x-y-0']`, `modo='pie'`), sin cierres: se asignan ambas y `tramos_compartidos == 0`.
 11. **Ids.** `par('1-2-0') == par('2-1-0')`, `tramo_id(1, 2, 0) == '1-2-0'`, `parse_edge_id('1-2-0') == (1, 2, 0)`.
@@ -318,7 +324,7 @@ uv run --no-project --python 3.12 --with osmnx --with pytest python -m pytest te
 
 ## Archivos (A0b)
 
-- Modificar: `src/simulacion/simulador.py`, `src/config/escenario.py` (solo `_defaults_convergencia` y `parametros_simulacion`), `app/main.py` (`map_grafo`, las llamadas a `st.folium` y la pestaña «Mapa de convergencia»), `tests/test_convergencia.py` (agregar tests al final)
+- Modificar: `src/simulacion/simulador.py`, `src/gemelo/adapter.py` (solo `catalogo_para_simulador`), `src/config/escenario.py` (solo `_defaults_convergencia` y `parametros_simulacion`), `app/main.py` (`map_grafo`, las llamadas a `st.folium` y la pestaña «Mapa de convergencia»), `tests/test_convergencia.py` (agregar tests al final)
 
 ## Qué hacer (A0b)
 
@@ -334,13 +340,19 @@ uv run --no-project --python 3.12 --with osmnx --with pytest python -m pytest te
 **En cada paso**, si la convergencia está activa y `t >= 0` y `t >= proxima` (`proxima = 0` al inicio, luego `t + cada_min`; no uses módulo), **entre el paso 1 (cierres) y el 2 (salidas)** de A0c:
 - `demanda[(s, m)]`: suma de `tamano` de los grupos con `departed == False` y `tiempo_salida` finito.
 - `t_salida_ultimo[(s, m)]`: el mayor `tiempo_salida` finito entre esos grupos; si no queda ninguno, `t`.
-- `ocupacion[e]`: la `n[e]` del paso anterior.
+- `ocupacion[(e, modo)]`: la ocupación por tramo y modo del paso anterior (no la suma de los modos).
 - `plan = plan_del_cerro(self.candidatas, ctx, umbral, rutas_plan, previo, histeresis)`, con `previo = {k: list(v) for k, v in self.asignacion.items() if v}`. Guarda `self.asignacion = plan['asignacion']`.
 - Historial: `{'t': t, 'asignacion': {f'{s}|{m}': {rid: round(f, 3)} | None}, 'descartadas': [...], 'decision_humana': [f'{s}|{m}'], 'margenes': {rid: valor}}`, donde `valor` es `round(m, 1)` si es finito, `None` si es `+inf` y `-9999.0` si es `-inf`.
 
 **Salidas.** En el paso 2 de A0c, para un grupo con `obedece_ruta`, convergencia activa, `tiempo_salida >= 0` y `self.asignacion.get((sector, modo))` no vacía: en vez de un solo `_entrar`, llama a `_entrar` una vez por ruta del reparto, con `personas = tamano × fracción` (ecuación M2). `g.ruta_id` pasa a ser la ruta de mayor fracción (en empate, la primera) y se guarda `g.reparto = {rid: fraccion}` (campo nuevo de `Grupo`, por defecto `{}`). Si la asignación es `None`, el grupo sale por su ruta de siempre. Los que no obedecen y los que salen antes de la alerta no cambian.
 
 **Resultado.** Agrega `'convergencia'` (el historial; `[]` si está desactivada), `'rutas_tramos'` (`{ruta_id: {'modo': modo, 'tramos': tramos_ids}}`) y `'reparto'` en cada entrada de `'grupos'`.
+
+**Ids de ruta únicos.** El generador nombra las rutas `{sector}-{destino}-{tipo}` sin el modo, así que en el catálogo real 21 ids se repiten entre auto y a pie. En `__init__`, si dos rutas del catálogo tienen el mismo `id`, lanza `ValueError(f'ids de ruta repetidos: {lista}')`.
+
+### 1b. `src/gemelo/adapter.py`
+
+En `catalogo_para_simulador`, el `id` de cada ruta pasa a ser `f"{id}@{modo}"`, con `modo` normalizado a `'auto'` o `'pie'` (`'autos'` → `'auto'`, `'a_pie'` → `'pie'`), y se agrega `'id_catalogo': id` con el id original.
 
 ### 2. `src/config/escenario.py`
 
@@ -360,6 +372,8 @@ uv run --no-project --python 3.12 --with osmnx --with pytest python -m pytest te
 (`.get` porque `scenarios/ejemplo_vina_2024.json` no trae `activa` ni `cada_min`; no edites ese JSON.)
 
 ### 3. `app/main.py`
+
+**Streamlit.** En las llamadas nativas de Streamlit (`st.plotly_chart`, `st.button`, `st.dataframe`), reemplaza `use_container_width=True` por `width='stretch'` (está obsoleto). En `st_folium` se mantiene `use_container_width`, que es de esa librería.
 
 **Mapas.** `st.folium` no existe en Streamlit. Agrega `from streamlit_folium import st_folium` y reemplaza **las tres** llamadas `st.folium(m, use_container_width=True, height=H)` por `st_folium(m, use_container_width=True, height=H, returned_objects=[], key='<único>')`, con las claves `'mapa_convergencia'`, `'mapa_lado_a'` y `'mapa_lado_b'`.
 
@@ -384,6 +398,8 @@ Importa `_grafo_pequeno`, `_catalogo_pequeno` y `_parametros` de `tests.test_sim
 15. **Catálogo intacto.** Después del 12, el catálogo es igual a una `copy.deepcopy` tomada antes.
 16. **Reparto en la simulación.** Sin cierres, el catálogo de `_catalogo_pequeno` y `rutas_plan=3`: los grupos de auto que obedecen tienen `reparto` con `r_auto` y `r_auto_alt`, en proporción a sus capacidades de cuello calculadas desde el grafo (`r_auto`: 160; `r_auto_alt`: 160; fracciones 0,5 y 0,5).
 17. **Historial.** Cada entrada tiene `t`, `asignacion`, `descartadas`, `decision_humana` y `margenes`; en la primera del test 12, `'r_auto' in descartadas`.
+19. **Ids repetidos.** Un catálogo con dos rutas de id `'r'` (una auto y una pie): `simular` lanza `ValueError`.
+20. **Ids únicos desde el adapter.** `catalogo_para_simulador` con una ruta `'X'` en `autos` y otra `'X'` en `a_pie` devuelve ids `'X@auto'` y `'X@pie'`, con `id_catalogo == 'X'`.
 18. **Parámetros del escenario.** `Escenario().parametros_simulacion()['convergencia'] == {'activa': True, 'umbral_margen': 10, 'rutas_plan': 3, 'histeresis': True, 'cada_min': 1}` y no hay `'umbral_margen'` suelto.
 
 ## Criterios de aceptación (A0b)
