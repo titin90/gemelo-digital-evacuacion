@@ -4,13 +4,23 @@ Plataforma de prueba para SENAPRED: gemelo digital de la red vial de un cerro (E
 
 Ver [docs/producto.md](docs/producto.md) para la descripción completa del producto.
 
+## Cómo seguir el trabajo
+
+- [docs/plan-trabajo.md](docs/plan-trabajo.md): tres flujos en paralelo (A · incendio y app, B · gemelo, C · insumos, aluvión y documentación), dueños por archivo, interfaces y cómo se hace el merge.
+- `tareas/flujo-A.md`, `flujo-B.md`, `flujo-C.md`: subtareas de cada flujo.
+- [docs/trabajo-con-inkling.md](docs/trabajo-con-inkling.md): cómo usar Inkling 2 Mini como ejecutor de tareas.
+
 ## Estructura
 
-- `docs/` — producto, supuestos, plan de trabajo
+- `docs/` — producto, conclusiones de datos, plan de trabajo, guía de Inkling
 - `src/` — código del motor (gemelo, generador, amenaza, convergencia, simulación)
 - `app/` — interfaz Streamlit
-- `data/` — datos descargados (no versionados: `data/cache/`)
-- `scenarios/` — configuraciones de escenarios JSON
+- `data/` — datos descargados o generados (no versionados; ver `data/README.md`)
+- `insumos/` — polígonos e isócronas dibujados a mano (versionados)
+- `scenarios/` — configuraciones de escenarios JSON (`comportamiento/`: pesimista, base, optimista)
+- `tareas/` — instrucciones de cada tarea y reglas para agentes ejecutores
+- `tools/inkling/` — lanzador, instalador y script para trabajar con Inkling 2 Mini
+- `tests/` — `uv run --no-project --python 3.12 --with osmnx --with pytest python -m pytest tests -q`
 
 ## Stack
 

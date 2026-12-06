@@ -1,89 +1,126 @@
-# Plan de trabajo: del estado actual a las conclusiones de datos
+# Plan de trabajo: tres flujos en paralelo
 
-Estado al 2026-12-06. Parte de la revisión del repo contra `conclusiones-datos.md`: el punto 5 (comportamiento) ya está en `main` (commit `51ca208`) y el resto está pendiente.
+Estado al 2026-12-06. El trabajo restante se reparte en **tres flujos** independientes, uno por persona. Cada flujo trabaja en su propia rama y se integra a `main` con merge. Los flujos no comparten archivos, salvo las zonas indicadas en «Archivos compartidos».
 
-## Forma de trabajo
+## Lo que ya está en `main`
 
-| Rol | Quién | Qué hace |
-| --- | --- | --- |
-| Planificación y revisión | Claude | Escribe este plan y cada tarea en `tareas/`, lanza al ejecutor, revisa el diff, corre los tests y hace commit y push a `main` si pasa |
-| Ejecución | Inkling 2 Mini (`claude-inkling`) | Implementa una tarea a la vez siguiendo `tareas/_reglas.md` y la tarea; no hace commits |
-| Insumos manuales | Personas del equipo | Dibujan polígonos e isócronas, revisan mapas y buscan datos que requieren criterio (tabla «Tareas para personas») |
+| Commit | Qué |
+| --- | --- |
+| `51ca208` | Punto 5: curva de salida Weibull, escenarios pesimista/base/optimista, control de 75 min, % presentes, 3,1 personas |
+| `2003cfd` | T01: limpieza de scripts FIRMS y rutas fijas en `data/` |
+| `25d4f56` | T02: grafo dirigido, el mismo en el generador y el simulador (17 tests) |
 
-### Ciclo de cada tarea
+## Los tres flujos
 
-1. Claude lanza al ejecutor con las reglas y la tarea:
-   ```bash
-   claude-inkling -p "$(cat tareas/_reglas.md tareas/TNN-*.md)" \
-     --permission-mode acceptEdits \
-     --allowedTools "Read Edit Write Glob Grep Bash(uv run:*) Bash(python3:*) Bash(git diff:*) Bash(git status:*) Bash(grep:*) Bash(rm:*)" \
-     --output-format json
-   ```
-2. El ejecutor responde con el informe de `_reglas.md` (estado, archivos, tests, criterios).
-3. Claude revisa: que el diff se limite a los archivos de la tarea, que se cumplan los criterios de aceptación y que pasen todos los tests. Si algo falla, le devuelve las correcciones en la misma sesión (`--resume`), con un máximo de 3 vueltas. Si no se resuelve, Claude lo corrige o divide la tarea.
-4. Si pasa: un commit por tarea (`TNN: …`) y push a `main`. Si no pasa, no se sube nada.
-5. Se actualiza la tabla de estado de abajo.
-
-Las tareas tocan archivos compartidos (`simulador.py`, `app/main.py`), así que se ejecutan **en orden**, una a la vez.
-
-## Estado
-
-### Oleada 1: sin insumos manuales
-
-| Tarea | Qué resuelve | Depende de | Estado |
-| --- | --- | --- | --- |
-| [T01](../tareas/T01-limpieza-datos.md) | Borra scripts de FIRMS; rutas de `data/` fijas; `data/README.md` | — | Hecha |
-| [T02](../tareas/T02-grafo-dirigido.md) | Grafo dirigido; generador y simulador usan el mismo grafo (y `intervenciones.py`) | — | Hecha |
-| [T03](../tareas/T03-cierres-y-reloj.md) | Cierres en la app (ambos sentidos, adelantar/atrasar, confianza mínima); barrido real del reloj de decisión | T02 | Pendiente |
-| [T04](../tareas/T04-aviso-campamentos.md) | Aviso fijo de campamentos junto al riesgo total | T03 | Pendiente |
-| [T05](../tareas/T05-documentacion.md) | `producto.md` y `lo-que-falta.md` al día; tabla de supuestos y métodos | — | Pendiente |
-| [T06](../tareas/T06-isocronas-a-cierres.md) | Isócronas → raster de llegada (10 m) → cierres por tramo | T02 | Pendiente |
-| [T07](../tareas/T07-salida-espontanea.md) | Salida antes de la alerta cuando el fuego queda a 1 km | T03, T06 | Pendiente |
-
-Orden de ejecución: T01 → T02 → T05 → T03 → T04 → T06 → T07.
-
-### Oleada 2: necesita insumos manuales
-
-Las instrucciones detalladas se escriben cuando termine la oleada 1. El código lee los archivos de `insumos/` y, mientras no existan, sigue funcionando con los valores actuales.
-
-| Tarea | Qué resuelve | Punto | Necesita |
-| --- | --- | --- | --- |
-| T08 | Área del grafo = zona + 1,5 km; `filter_pbf.py` recorta por polígono y conserva las calles que cruzan el borde | 4 | H1 |
-| T09 | Sectores automáticos por salida del cerro (4, con ajuste); destinos con capacidad (área / 2 m²) y sumideros | 4 | H1, H2, T08 |
-| T10 | Población: Censo 2017 o huellas de edificios × 3,1, repartida en nodos; % presentes por nodo | 3 | H1, H6 |
-| T11 | Pendiente: DEM GLO-30, Tobler a pie, factor en autos, escaleras a 0,5 m/s, tiempo por sentido | 7 | T02 |
-| T12 | Aluvión: cierres escalonados a 3 m/s desde 16:50, escenario `aluvion_2026` y barrido 16:00–17:00 | 6 | H5 |
-| T13 | Campamentos: nodos marcados, escenario pesimista y cifra aparte en la app | 8 | H7 |
-
-T11 no depende de insumos manuales, pero descarga el DEM: se lanza después de confirmar la descarga.
-
-## Tareas para personas
-
-Los archivos van en `insumos/`, que **sí** se versiona (ver `insumos/README.md`).
-
-| ID | Qué | Entregable | Cómo (en `conclusiones-datos.md`) | Responsable |
+| Flujo | Rama | Responsable | Qué resuelve | Archivo |
 | --- | --- | --- | --- | --- |
-| H1 | Zona de evacuación de El Olivar / Villa Independencia | `insumos/zona_evacuacion.geojson` | Punto 4, paso A | Por definir |
-| H2 | 3 destinos físicos en direcciones distintas, con área útil | `insumos/destinos.geojson` | Punto 4, paso D | Por definir |
-| H3 | Borde de la zona quemada en Sentinel-2 | `insumos/perimetro_2024.geojson` | Punto 2, paso B | Por definir |
-| H4 | Isócronas 2024 con hora, fuente y confianza | `insumos/isocronas_2024.geojson` | Punto 2, pasos C y D | Por definir |
-| H5 | Zona y trayectoria del aluvión desde la boca de Quebrada Honda | `insumos/zona_evacuacion_aluvion.geojson`, `insumos/trayectoria_aluvion.geojson` | Punto 6, pasos A y B | Por definir |
-| H6 | Probar la descarga del Censo 2017 por manzana (máximo 15 min) | Enlace o archivo, o «no disponible» | Punto 3, paso A | Por definir |
-| H7 | Catastro de campamentos Minvu o TECHO (máximo 15 min); si no, polígonos | `insumos/campamentos.geojson` o «no disponible» | Punto 8, pasos A y B | Por definir |
-| H8 | Preguntar quién obtuvo los datos GOES del plan original | Respuesta | Punto 2, pendientes | Por definir |
+| **A · Incendio y app** | `flujo-a-incendio` | Por definir | Cierres en la app y reloj de decisión real; isócronas → cierres; salida espontánea; aviso de campamentos; comportamiento por sector | [tareas/flujo-A.md](../tareas/flujo-A.md) |
+| **B · Gemelo** | `flujo-b-gemelo` | Por definir | Zona y área del grafo; sectores automáticos; destinos y sumideros; población; pendiente | [tareas/flujo-B.md](../tareas/flujo-B.md) |
+| **C · Insumos, aluvión y documentación** | `flujo-c-insumos` | Por definir | Perímetro e isócronas 2024; aluvión de Las Condes; campamentos; documentación | [tareas/flujo-C.md](../tareas/flujo-C.md) |
 
-Además: avisar a quien arma el grafo que el área es la zona + 1,5 km (y que hay una segunda área para el aluvión).
+```mermaid
+flowchart LR
+    M0["main @ plan de flujos"] --> A & B & C
+    subgraph A["Flujo A · Incendio y app"]
+        A1["A1 cierres + reloj (T03)"] --> A3["A3 salida espontánea (T07)"]
+        A2["A2 isócronas → cierres (T06)"] --> A3
+        A1 --> A4["A4 aviso campamentos (T04)"] --> A5["A5 comportamiento por sector"]
+    end
+    subgraph B["Flujo B · Gemelo"]
+        B1["B1 zona + área + grafo"] --> B2["B2 sectores + destinos"]
+        B1 --> B3["B3 población"] --> B2
+        B1 --> B4["B4 pendiente"]
+    end
+    subgraph C["Flujo C · Insumos, aluvión y docs"]
+        C1["C1 perímetro + isócronas 2024"]
+        C2["C2 documentación (T05)"]
+        C3["C3 aluvión"]
+        C4["C4 campamentos"]
+    end
+    A & B & C --> INT["Integración en main<br/>datos de punta a punta"]
+    C1 -. "insumos/isocronas_2024.geojson" .-> A2
+    B1 -. "scripts con --zona" .-> C3
+    C4 -. "campamentos por sector" .-> A5
+```
+
+Las flechas punteadas son **dependencias de datos, no de código**. Cada flujo programa y prueba con datos sintéticos sin esperar a los otros. Los archivos reales se cruzan en la integración.
+
+## Archivos y dueños
+
+Cada archivo tiene un solo flujo dueño. Si necesitas cambiar un archivo de otro flujo, coordínalo con su responsable; no lo edites en tu rama.
+
+| Archivos | Dueño |
+| --- | --- |
+| `src/simulacion/simulador.py`, `app/main.py`, `src/gemelo/adapter.py`, `src/amenaza/cierres.py`, `src/amenaza/llegada.py`, `scripts/cierres_desde_isocronas.py`, `scripts/contrato_cierres_goes.py`, `src/intervenciones/` | A |
+| `src/gemelo/grafo.py`, `src/generador/rutas.py`, `scripts/filter_pbf.py`, `scripts/build_grafo.py`, `scripts/area_grafo.py`, `scripts/dem.py`, `scripts/poblacion_*.py`, `scripts/download_censo.py`, `src/poblacion/`, `insumos/zona_evacuacion.geojson`, `insumos/area_grafo.geojson`, `insumos/destinos.geojson`, `insumos/sectores.geojson`, `data/README.md` | B |
+| `src/amenaza/aluvion.py`, `scripts/cierres_aluvion.py`, `scenarios/aluvion_2026.json`, `src/campamentos/`, `insumos/perimetro_2024.geojson`, `insumos/isocronas_2024.geojson`, `insumos/*aluvion*.geojson`, `insumos/campamentos.geojson`, `docs/producto.md`, `docs/lo-que-falta.md`, `docs/conclusiones-datos.md` | C |
+| `tests/test_<tema>.py` | Quien lo crea. No edites tests de otro flujo. `tests/test_comportamiento.py` y `tests/test_simulacion.py` son de A; `tests/test_grafo_dirigido.py` es de B |
+
+### Archivos compartidos (zonas)
+
+| Archivo | Zona de A | Zona de B | Zona de C |
+| --- | --- | --- | --- |
+| `src/config/escenario.py` | `_defaults_amenaza`, `_defaults_comportamiento`, `_defaults_intervenciones`, `parametros_simulacion`, `aplicar_comportamiento`; en `_defaults_poblacion`, solo las claves de campamentos, **justo después de `pct_presentes`** | `_defaults_red_vial`, `_defaults_generador`, `_defaults_convergencia` y el resto de `_defaults_poblacion`; claves nuevas **al final** del dict, después de `capacidad_destinos` | Ninguna |
+| `scenarios/ejemplo_vina_2024.json` | Bloques `amenaza`, `comportamiento`, `intervenciones` y las claves de campamentos (después de `pct_presentes`) | Bloques `red_vial`, `generador`, `convergencia` y el resto de `poblacion` (claves nuevas al final) | Ninguna |
+| `docs/plan-trabajo.md` | Solo su fila en las tablas de estado | Igual | Igual |
+
+## Interfaces entre flujos
+
+Son los acuerdos que permiten trabajar sin esperarse. **No se cambian sin avisar a los otros dos.**
+
+| ID | Interfaz | Produce | Consume | Formato |
+| --- | --- | --- | --- | --- |
+| I1 | Contrato de cierres | A2 (incendio), C3 (aluvión) | A1 (app) | `docs/producto.md`, sección «3. Amenaza: contrato de cierres». Ids de tramo `u-v-k` del grafo del caso. El simulador cierra ambos sentidos |
+| I2 | `gemelo.json` | B | A | Como hoy (`src/gemelo/grafo.py::construir_gemelo`), más: `sectores[*].nodos` (lista de ids, opcional), `sectores[*].poblacion` (residentes; el % de presentes se aplica al simular), `destinos[*].tipo` (`punto` o `sumidero`) y `destinos[*].capacidad` (`null` = sin límite). Ninguna clave existente cambia de nombre |
+| I3 | Carpeta de datos por caso | B (scripts), C (aluvión) | A (app) | Viña 2024 en `data/` (como hoy). Aluvión 2026 en `data/aluvion_2026/`, con los mismos nombres de archivo (`grafo_autos.graphml`, `grafo_a_pie.graphml`, `gemelo.json`, `catalogo_rutas.json`, `cierres_aluvion_2026.json`) |
+| I4 | Insumos manuales | B (zona, destinos), C (perímetro, isócronas, aluvión, campamentos) | A2, B1, B2, C3, C4 | `insumos/README.md` |
+| I5 | Campamentos por sector | C4 | A5 | `src/campamentos/campamentos.py::campamentos_por_sector(gemelo, path) -> {sector_id: personas}` y `nodos_en_campamentos(grafo, path) -> set` |
+
+## Ramas y merge
+
+1. Cada responsable crea su rama desde `main` actualizado:
+   ```bash
+   git switch main && git pull
+   git switch -c flujo-a-incendio      # o flujo-b-gemelo / flujo-c-insumos
+   ```
+2. Un commit por subtarea, con prefijo del flujo: `A1: cierres en la app y reloj de decisión`. Push frecuente de la rama (`git push -u origin flujo-a-incendio`).
+3. **Sincronización.** Al terminar cada subtarea, trae lo que otros ya integraron: `git fetch && git merge origin/main`. Los conflictos se resuelven en la rama propia, no en `main`.
+4. **Antes de integrar** (cuando se termina el flujo o una subtarea que otro necesita):
+   ```bash
+   git fetch && git merge origin/main
+   uv run --no-project --python 3.12 --with osmnx --with pytest python -m pytest tests -q
+   ```
+   Con los tests en verde, se abre un pull request a `main` y otra persona del equipo lo revisa.
+5. **Merge** con merge commit (sin squash), para conservar el detalle por subtarea.
+6. Se puede integrar una subtarea antes de terminar el flujo si otro la necesita. Por ejemplo, C3 necesita los scripts de B1 para generar el grafo del aluvión.
+
+Orden sugerido de merges finales: **C → B → A**. C toca casi solo archivos nuevos y documentos. B cambia el gemelo. A integra en la app lo que llega de los otros dos.
+
+Cada tarea la puede hacer la persona directamente o con un agente. Para Inkling 2 Mini, la instalación, el ciclo de revisión y cómo escribir tareas están en [docs/trabajo-con-inkling.md](trabajo-con-inkling.md). El commit lo hace siempre la persona, después de revisar.
+
+## Integración en `main` (todos, al final)
+
+| Paso | Qué | Quién |
+| --- | --- | --- |
+| I-1 | Regenerar los datos de Viña: `data/README.md` → B1 → B3 → B2 → `python -m src.generador.rutas` | B |
+| I-2 | `scripts/cierres_desde_isocronas.py` con las isócronas de C1 → `data/cierres_vina_2024.json` y `data/llegada_vina_2024.npz` | A |
+| I-3 | Aluvión: scripts de B1/B3 con la zona de C3 → `data/aluvion_2026/`, y luego `scripts/cierres_aluvion.py` | C |
+| I-4 | Campamentos en la app con I5: cifra aparte y comportamiento pesimista por defecto (A5) | A |
+| I-5 | Correr la app con ambos casos y revisar las rutas en el mapa (`docs/producto.md`, riesgos) | Todos |
+
+## Fuera de los tres flujos (decidir)
+
+Estas piezas del producto no salen de `conclusiones-datos.md` y hoy **no están implementadas**:
+
+- **Convergencia de rutas** (`docs/producto.md`, componente 4): `src/convergencia/` está vacío. Es el núcleo del «mapa de convergencia».
+- **Mensaje SAE por sector**: hoy es un texto fijo («EVACUAR SECTOR … POR … HACIA …»).
+- **Escenarios lado a lado**: las curvas son marcadores de posición.
+- **Validación** contra viviendas destruidas y **análisis de sensibilidad**.
+
+La convergencia cruza al simulador (flujo A) y al generador (flujo B). Conviene asignarla después de la primera sincronización, o como cuarto flujo si se suma alguien.
 
 ## Decisiones abiertas
 
-- **Datos locales.** `data/` no se versiona y este clon no tiene grafos. Las tareas se prueban con grafos sintéticos. Para probar de punta a punta hay que regenerar los datos (Geofabrik, 353 MB) o copiarlos de quien los tiene.
-- **Responsables** de H1 a H8.
-
-## Riesgos
-
-| Riesgo | Señal | Respuesta |
-| --- | --- | --- |
-| El ejecutor sale del alcance de la tarea | El diff toca archivos que la tarea no lista | Se rechaza y se relanza con la corrección |
-| Una tarea es demasiado grande para el ejecutor | Informe «parcial» o tests rojos después de 3 vueltas | Claude la divide o la termina |
-| El barrido se vuelve lento (cohortes × horas) | Más de 10 s en la app | Bajar `cohortes_salida` o usar un paso de barrido mayor |
-| Los insumos manuales no llegan | La oleada 2 sin archivos en `insumos/` | Se presenta con los valores actuales y se declara como límite |
+- **Responsables** de cada flujo.
+- **Datos compartidos.** `data/` no se versiona y el clon no trae grafos. Hay que decidir cómo se pasan los archivos generados (carpeta compartida o versionar los `.graphml` del cerro, que son livianos). Mientras tanto, todo se prueba con datos sintéticos.
+- **Hora de la alerta del aluvión** (punto 6, pendiente): mientras no aparezca, el escenario usa una hora provisional marcada como tal.

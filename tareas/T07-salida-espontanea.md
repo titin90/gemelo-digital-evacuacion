@@ -1,6 +1,6 @@
 # T07 · Salida espontánea por distancia al fuego
 
-**Oleada:** 1 · **Depende de:** T03 y T06 · **Tamaño:** mediano
+**Flujo:** A (A3) · **Depende de:** T03 y T06 · **Tamaño:** mediano
 
 ## Contexto
 

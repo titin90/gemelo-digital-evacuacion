@@ -1,6 +1,6 @@
 # T03 · Cierres en la app y reloj de decisión real
 
-**Oleada:** 1 · **Depende de:** T02 · **Tamaño:** mediano
+**Flujo:** A (A1) · **Depende de:** T02 · **Tamaño:** mediano
 
 ## Contexto
 

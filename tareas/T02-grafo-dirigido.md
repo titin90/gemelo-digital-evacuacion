@@ -1,6 +1,6 @@
 # T02 · Grafo dirigido y el mismo grafo en generador y simulador
 
-**Oleada:** 1 · **Depende de:** nada · **Tamaño:** mediano
+**Estado:** hecha (`25d4f56`) · **Depende de:** nada · **Tamaño:** mediano
 
 ## Contexto
 

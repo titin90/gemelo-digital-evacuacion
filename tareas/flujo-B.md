@@ -1,0 +1,101 @@
+# Flujo B · Gemelo: zona, red, sectores, destinos, población y pendiente
+
+**Rama:** `flujo-b-gemelo` · **Responsable:** por definir · **Plan:** [docs/plan-trabajo.md](../docs/plan-trabajo.md)
+
+Reemplaza los valores de relleno del gemelo por datos reales. Hoy el grafo usa el bbox de Nominatim, los sectores son 4 cuadrantes con 300 personas fijas, los destinos son 3 puntos inventados de capacidad 1000 y no hay pendiente. Corresponde a los puntos 3, 4 y 7 de `docs/conclusiones-datos.md`.
+
+**Archivos propios:** `src/gemelo/grafo.py`, `src/generador/rutas.py`, `scripts/filter_pbf.py`, `scripts/build_grafo.py`, `scripts/area_grafo.py`, `scripts/dem.py`, `scripts/poblacion_*.py`, `scripts/download_censo.py`, `src/poblacion/`, `insumos/zona_evacuacion.geojson`, `insumos/area_grafo.geojson`, `insumos/destinos.geojson`, `insumos/sectores.geojson`, `data/README.md`. En `src/config/escenario.py` y `scenarios/ejemplo_vina_2024.json`, solo tus zonas (ver el plan).
+
+**Entrega a otros flujos:** `gemelo.json` con el formato de la interfaz I2 (A lo consume); scripts que aceptan `--zona` y `--salida-dir` (C los usa para el aluvión, interfaz I3).
+
+## Subtareas
+
+| # | Tarea | Depende de | Estado |
+| --- | --- | --- | --- |
+| B0 | Insumos manuales: zona de evacuación (H1), 3 destinos (H2), probar Censo 2017 (H6) | — | Pendiente |
+| B1 | Área del grafo = zona + 1,5 km; filtrado por polígono; grafos por caso | B0 (zona); se programa antes con datos sintéticos | Pendiente |
+| B2 | Sectores automáticos por salida del cerro; destinos con capacidad y sumideros | B1, B3 | Pendiente |
+| B3 | Población por manzana o por edificio, repartida en nodos | B1 | Pendiente |
+| B4 | Pendiente: DEM, Tobler a pie, factor en autos, escaleras, tiempo por sentido | B1 | Pendiente |
+
+Integra B1 a `main` apenas esté lista: C3 la necesita para generar el grafo del aluvión.
+
+## B0 · Insumos manuales
+
+| ID | Qué | Entregable | Cómo |
+| --- | --- | --- | --- |
+| H1 | Zona de evacuación de El Olivar / Villa Independencia, siguiendo quebradas y avenidas | `insumos/zona_evacuacion.geojson` | `docs/conclusiones-datos.md`, punto 4, paso A (geojson.io, ~20 min) |
+| H2 | 3 destinos físicos fuera de la zona, en direcciones distintas, con área útil medida | `insumos/destinos.geojson` (`id`, `tipo: "punto"`, `direccion`, `area_m2`) | Punto 4, paso D (~30 min) |
+| H6 | Probar la descarga del Censo 2017 por manzana: **máximo 15 min** | Enlace o archivo, o «no disponible» anotado en este archivo | Punto 3, paso A |
+
+## B1 · Zona, área del grafo y grafos por caso
+
+P4-M1: el área del grafo es la zona de evacuación más un buffer de 1,5 km.
+
+1. **`scripts/area_grafo.py`** (nuevo): `--zona` (por defecto `insumos/zona_evacuacion.geojson`), `--buffer` (1500 m), `--salida` (`insumos/area_grafo.geojson`). El buffer se calcula en EPSG:32719 y el resultado se guarda en lon/lat.
+2. **`scripts/filter_pbf.py`**:
+   - Argumentos `--pbf` (`data/chile-latest.osm.pbf`), `--area` (`insumos/area_grafo.geojson`) y `--salida` (`data/cerro.osm`).
+   - Filtra por el **polígono**, no por el bbox.
+   - Estrategia de vías completas: conserva toda vía con al menos un nodo dentro del área, **con todos sus nodos**, aunque queden fuera. Hoy se descartan las vías que cruzan el borde. Con `pyosmium` se hace en dos pasadas: la primera junta las vías y los ids de sus nodos, la segunda escribe esos nodos y vías.
+   - Sin `--area`, conserva el comportamiento actual por bbox, con un aviso.
+3. **`scripts/build_grafo.py`**:
+   - Argumentos `--entrada` (`data/cerro.osm`) y `--salida-dir` (`data`).
+   - Reescribe `filter_by_highway` con `G.edge_subgraph(...)`: la versión actual recorre todas las aristas por cada nodo (cuadrática).
+4. **`src/gemelo/grafo.py`**: `BBOX` y los rangos de `definir_sectores`/`definir_destinos` salen de `insumos/zona_evacuacion.geojson` si existe; si no, quedan los valores actuales.
+5. **`data/README.md`**: agrega `area_grafo.py` al orden de regeneración y un ejemplo para el aluvión:
+   ```bash
+   python scripts/area_grafo.py --zona insumos/zona_evacuacion_aluvion.geojson --salida insumos/area_grafo_aluvion.geojson
+   python scripts/filter_pbf.py --area insumos/area_grafo_aluvion.geojson --salida data/aluvion_2026/cerro.osm
+   python scripts/build_grafo.py --entrada data/aluvion_2026/cerro.osm --salida-dir data/aluvion_2026
+   ```
+6. **Tests** (`tests/test_area_grafo.py`):
+   - el área contiene la zona y la distancia entre bordes es 1500 ± 1 m;
+   - con un `.osm` XML mínimo escrito en `tmp_path`, una vía que cruza el borde se conserva completa y una vía totalmente afuera se descarta.
+
+## B2 · Sectores automáticos, destinos y sumideros
+
+P4-M2, P4-M3, P4-S2 y P4-S3.
+
+1. **Destinos físicos** desde `insumos/destinos.geojson`: `capacidad = area_m2 / m2_por_persona`. Agrega `"m2_por_persona_destino": 2` al final de `_defaults_poblacion` (P4-S2). Si el archivo no existe, quedan los 3 destinos actuales.
+2. **Sumideros**: nodos del grafo de autos a menos de 100 m del borde del área del grafo, en vías `trunk`, `primary`, `secondary` o `tertiary`, que estén más lejos de la zona que su vecino interior (la vía sale del cerro). Los que están a menos de 200 m entre sí se agrupan y se deja uno por grupo. `tipo: "sumidero"` y `capacidad: null`.
+3. **Salidas del cerro**: nodos de las aristas que cruzan el borde de la zona de evacuación (un extremo adentro y otro afuera).
+4. **Sectores**:
+   - Para cada nodo con población (B3; mientras no exista, cada nodo dentro de la zona con peso 1), calcula la ruta más rápida a pie hasta el destino o sumidero más cercano. Usa un Dijkstra multi-origen desde los destinos sobre el grafo invertido.
+   - Anota la primera salida del cerro por la que cruza la ruta. Los nodos con la misma salida forman un sector.
+   - Si salen más de 4, junta la salida con menos población con su salida vecina más cercana, hasta tener 4. Si salen menos, divide el sector más poblado.
+   - Si existe `insumos/sectores.geojson` (ajuste manual), manda sobre el cálculo automático.
+5. **`gemelo.json`** (interfaz I2): cada sector con `id`, `nombre`, `centro` (`[lat, lon]`), `poblacion`, `polygon` (WKT, envolvente de sus nodos) y `nodos`. Destinos y sumideros juntos en `destinos`, con `tipo`.
+6. **Generador**: por cada sector, rutas a los 3 destinos físicos y a los **2 sumideros más cercanos**. No a todos, para que el catálogo no crezca de más.
+7. **Tests**: grafo sintético con una zona cuadrada, 3 salidas y 2 sumideros; comprobar la asignación de nodos a salidas, la fusión hasta N sectores, la capacidad = área / 2 y la detección de sumideros.
+
+## B3 · Población
+
+P3-M1, P3-M2, P3-S2 y P3-S3.
+
+1. **Fuente.** Si H6 encontró el Censo 2017: `scripts/poblacion_censo2017.py` → `data/poblacion_2017.geojson` (un polígono por manzana con `personas`). Si no: `scripts/poblacion_huellas.py` → `data/poblacion_edificios.geojson`, con huellas de Google Open Buildings o Microsoft Global ML Building Footprints para el área del grafo, descartando las de menos de 20 m², y `personas = personas_por_vivienda` (3,1). El script acepta `--area` y `--salida`; C lo usa para el aluvión.
+2. **`scripts/download_censo.py`** (Censo 2024, descartado por P3-S1): bórralo.
+3. **`src/poblacion/asignar.py`** (nuevo): `asignar_a_nodos(unidades, grafo_pie) -> {nodo: personas}`. Cada manzana o edificio reparte sus personas en partes iguales entre los nodos a pie a menos de 15 m de su borde, o al más cercano si no hay ninguno (P3-M2).
+4. **Gemelo**: la población de cada sector es la suma de sus nodos. Guarda también `data/poblacion_nodos.json`. Si no hay datos de población, queda `POBLACION_SECTOR` con un aviso en la salida del script.
+5. **Escenario**: `poblacion.fuente` toma `censo_2017` o `huellas` según lo que se usó. C4 y A5 dependen de este valor (P8-M2).
+6. **Tests**: asignación con un polígono de 2 nodos en el borde (mitad cada uno), un edificio sin nodos cerca (va al más cercano) y el filtro de 20 m².
+
+## B4 · Pendiente
+
+Punto 7 (P7-M1, P7-M2, P7-S1, P7-S2).
+
+1. **`scripts/dem.py`**: descarga los cuadros de Copernicus GLO-30 (bucket público de AWS `copernicus-dem-30m`; primero verifica el nombre exacto de los cuadros) que cubren el área del grafo, los une y los recorta → `data/dem_vina.tif`. Plan B: SRTM de 30 m. Si nada funciona en 20 min, anótalo aquí: la pendiente queda ignorada y se declara.
+2. **`src/gemelo/grafo.py`**: `preparar_grafo(G, modo, dem=None, red_vial=None)`. Con DEM:
+   - elevación de los nodos (`ox.elevation.add_node_elevations_raster`);
+   - **pendiente por arista dirigida**, `S = (z_v − z_u) / largo`. Ojo: las inversas que `_simplificar` agrega a pie deben quedar con la pendiente de su propio sentido, así que calcula la pendiente **después** de simplificar;
+   - a pie: `v = 6 · e^(−3,5 · |S + 0,05|)` km/h (Tobler); en `highway=steps`, 0,5 m/s fijo;
+   - autos: si `|S|` supera el umbral, la velocidad libre se multiplica por el factor;
+   - `time = largo / v` en cada sentido.
+3. **Escenario**: en `_defaults_red_vial` agrega `"umbral_pendiente_autos": 0.10`, `"factor_pendiente_autos": 0.5` y `"velocidad_escaleras_ms": 0.5`. `efecto_pendiente: false` desactiva todo lo anterior.
+4. **Tests**: grafo sintético con elevaciones puestas a mano (sin raster): subir y bajar un mismo tramo dan tiempos distintos; la escalera tarda largo / 0,5; en autos, una pendiente de 12 % reduce la velocidad a la mitad y una de 8 % no.
+
+## Al terminar el flujo
+
+- [ ] Todos los tests en verde después de `git merge origin/main`.
+- [ ] `gemelo.json` cumple la interfaz I2: ninguna clave existente cambió de nombre.
+- [ ] PR `flujo-b-gemelo → main` revisado por otra persona.
+- [ ] Integración I-1 del plan.

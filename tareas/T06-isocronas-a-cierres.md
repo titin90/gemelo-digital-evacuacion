@@ -1,6 +1,6 @@
 # T06 · De isócronas a raster de llegada y cierres por tramo
 
-**Oleada:** 1 · **Depende de:** T02 · **Tamaño:** grande
+**Flujo:** A (A2) · **Depende de:** T02 · **Tamaño:** grande
 
 ## Contexto
 

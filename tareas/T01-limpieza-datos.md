@@ -1,6 +1,6 @@
 # T01 · Limpieza de scripts y rutas de datos
 
-**Oleada:** 1 · **Depende de:** nada · **Tamaño:** chico
+**Estado:** hecha (`2003cfd`) · **Depende de:** nada · **Tamaño:** chico
 
 ## Contexto
 

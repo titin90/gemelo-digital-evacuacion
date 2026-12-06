@@ -1,6 +1,6 @@
 # T05 · Documentación al día con las conclusiones de datos
 
-**Oleada:** 1 · **Depende de:** nada (solo documentos) · **Tamaño:** chico
+**Flujo:** C (C2) · **Depende de:** nada (solo documentos) · **Tamaño:** chico
 
 ## Contexto
 

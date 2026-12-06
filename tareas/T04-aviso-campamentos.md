@@ -1,6 +1,6 @@
 # T04 · Aviso de campamentos en la app
 
-**Oleada:** 1 · **Depende de:** T03 (ambas tocan `app/main.py`) · **Tamaño:** chico
+**Flujo:** A (A4) · **Depende de:** T03 (ambas tocan `app/main.py`) · **Tamaño:** chico
 
 ## Contexto
 
