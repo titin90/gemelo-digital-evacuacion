@@ -76,7 +76,7 @@ Los grupos que resultan, cada uno con tamaño $N_g$, minuto de salida $\tau_g$ y
 
 | Grupo | Tamaño | Minuto de salida $\tau_g$ | Ruta |
 | --- | --- | --- | --- |
-| Sale antes de la alerta | $N^{\text{pre}}_{s,m}$ | Con raster de llegada (T07): el minuto en que el fuego queda a $d_{\text{esp}}$ = 1 km del sector, si es antes de la alerta; si no, esa población sale con la alerta. Sin raster: $-U(5, 30)$ | La más rápida del catálogo |
+| Sale antes de la alerta | $N^{\text{pre}}_{s,m}$ | Con raster de llegada (T07): el minuto en que el fuego queda a $d_{\text{esp}}$ = 1 km del sector, si es antes de la alerta; si no, esa población sale con la alerta, pero cada cohorte suya sale en $\min(\tau_k, t_F)$, con $t_F$ el minuto en que el fuego queda a $d_{\text{esp}}$. Sin raster: $-U(5, 30)$ | La más rápida del catálogo |
 | Sale con la alerta y obedece: cohorte $i = 0, \dots, n_c - 1$ | $N^{\text{al}}_{s,m,1} / n_c$ | $F^{-1}\!\left(\frac{i + u_i}{n_c}\right)$, con $u_i \sim U(0, 1)$ | La del plan (M8) |
 | Sale con la alerta y no obedece: cohorte $i$ | $N^{\text{al}}_{s,m,0} / n_c$ | ídem | La más rápida del catálogo |
 | No sale | $N^{\text{no}}_{s,m}$ | $\infty$ | — |

@@ -455,14 +455,13 @@ class Simulador:
                     continue
                 # sale antes de la alerta: un grupo, sin ruta asignada por obedecer
                 pre = pop_modo * pct_antes
+                valor = llegada.get(sector_id) if llegada is not None else None
                 pre_tiempo = None
                 if pre > 0:
                     if llegada is None:
                         pre_tiempo = -rng.uniform(5, 30)
-                    else:
-                        valor = llegada.get(sector_id)
-                        if isinstance(valor, (int, float)) and valor < 0:
-                            pre_tiempo = float(valor)
+                    elif isinstance(valor, (int, float)) and valor < 0:
+                        pre_tiempo = float(valor)
                 if pre_tiempo is not None:
                     ruta = self._ruta_asignada(sector_id, modo, False)
                     ruta_id = ruta.get('id', '') if ruta else ''
@@ -475,6 +474,10 @@ class Simulador:
                 # sale con la alerta: cohortes según la curva de salida
                 al = pop_modo * (1.0 - pct_antes - pct_no_sale) + pre_no_usado
                 if al > 0:
+                    # Minuto en que el fuego queda a la distancia: nadie de la parte
+                    # pre espera más allá de ese minuto (None si no hay dato).
+                    valor_fuego = valor if isinstance(valor, (int, float)) and valor >= 0 else None
+                    pop_base = pop_modo * (1.0 - pct_antes - pct_no_sale)
                     for obedece, frac_obedece in ((True, pct_obedece), (False, 1.0 - pct_obedece)):
                         pop_al = al * frac_obedece
                         if pop_al <= 0:
@@ -482,9 +485,16 @@ class Simulador:
                         ruta = self._ruta_asignada(sector_id, modo, obedece)
                         ruta_id = ruta.get('id', '') if ruta else ''
                         tiempos = _tiempos_salida(rng, p)
+                        n = len(tiempos)
                         for tiempo_salida in tiempos:
-                            grupos.append(Grupo(sector_id, modo, pop_al / len(tiempos), tiempo_salida,
-                                                obedece, ruta_id))
+                            if valor_fuego is None or pre_no_usado <= 0 or tiempo_salida <= valor_fuego:
+                                grupos.append(Grupo(sector_id, modo, pop_al / n, tiempo_salida,
+                                                    obedece, ruta_id))
+                            else:
+                                grupos.append(Grupo(sector_id, modo, pop_base * frac_obedece / n,
+                                                    tiempo_salida, obedece, ruta_id))
+                                grupos.append(Grupo(sector_id, modo, pre_no_usado * frac_obedece / n,
+                                                    valor_fuego, obedece, ruta_id))
                 # no sale: un grupo, sin ruta
                 no_sale = pop_modo * pct_no_sale
                 if no_sale > 0:

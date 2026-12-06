@@ -101,3 +101,21 @@ def test_llegada_por_sector(tmp_path):
 def test_ruta_llegada():
     assert ruta_llegada('vina_2024', 'data').name == 'llegada_vina_2024.npz'
     assert ruta_llegada('aluvion_2026') is None
+
+
+def test_pre_sale_en_el_minuto_del_fuego():
+    G = _grafo_pequeno()
+    catalogo = _catalogo_pequeno()
+    p = _parametros_salida()
+    p['llegada_fuego_sector'] = {'s1': None}
+    res_none = simular(G, catalogo, [], p, semilla=42)
+    p2 = _parametros_salida()
+    p2['llegada_fuego_sector'] = {'s1': 15}
+    res_15 = simular(G, catalogo, [], p2, semilla=42)
+
+    def pop_despues_de(res, t):
+        return sum(g['tamano'] for g in res['grupos'] if g['tiempo_salida'] > t)
+
+    assert pop_despues_de(res_15, 15) == pytest.approx(0.8 * pop_despues_de(res_none, 15))
+    assert sum(g['tamano'] for g in res_15['grupos']) == pytest.approx(100)
+    assert all(g['tiempo_salida'] >= 0 for g in res_15['grupos'])
