@@ -170,13 +170,18 @@ def mapa_area(gemelo, resultado=None, grafos=None, t_min=None, nombre_ruta=None,
                 if info:
                     _polilinea_ruta(m, grafos.get(info['modo']), info['tramos'], color='#94a3b8', weight=2.5,
                                     dash_array='6,6', tooltip=f"Descartada: {nombre_ruta(rid)}")
-            for clave, reparto in paso.get('asignacion', {}).items():
+            # a pie: línea ancha y translúcida; en auto: punteada encima, para ver ambas aunque compartan calles
+            asignacion = sorted(paso.get('asignacion', {}).items(), key=lambda kv: kv[0].endswith('|auto'))
+            for clave, reparto in asignacion:
                 sector, modo = clave.split('|', 1)
+                auto = modo == 'auto'
                 for rid, fraccion in (reparto or {}).items():
                     info = rutas_tramos.get(rid)
                     if info:
                         _polilinea_ruta(m, grafos.get(info['modo']), info['tramos'],
-                                        color=color.get(sector, C_NAVY), weight=3 + 5 * fraccion, opacity=0.8,
+                                        color=color.get(sector, C_NAVY),
+                                        weight=(2.5 + 2 * fraccion) if auto else (5 + 5 * fraccion),
+                                        opacity=0.95 if auto else 0.45, dash_array='9,7' if auto else None,
                                         tooltip=f"{sector} · {MODO_TXT.get(modo, modo)} · {nombre_ruta(rid)} · {fraccion:.0%}")
         dibujadas = set()
         for edge in cortadas:
@@ -212,7 +217,8 @@ def mapa_area(gemelo, resultado=None, grafos=None, t_min=None, nombre_ruta=None,
 def leyenda_rutas():
     st.markdown(
         '<div class="leyenda">'
-        '<span><i style="background:#2563eb;height:6px"></i>Ruta asignada (color del sector, grosor = reparto)</span>'
+        '<span><i style="background:#2563eb;height:8px;opacity:.45"></i>Ruta a pie (color del sector)</span>'
+        '<span><i style="background:repeating-linear-gradient(90deg,#2563eb 0 9px,transparent 9px 16px);height:3px"></i>Ruta en auto</span>'
         '<span><i style="background:repeating-linear-gradient(90deg,#94a3b8 0 6px,transparent 6px 10px)"></i>Ruta descartada por falta de margen</span>'
         '<span><i style="background:repeating-linear-gradient(90deg,#111827 0 5px,transparent 5px 9px)"></i>Calle cortada en ese minuto</span>'
         f'<span><i style="background:{C_RI};opacity:.6;height:7px"></i>Tramo con cola desbordada</span>'

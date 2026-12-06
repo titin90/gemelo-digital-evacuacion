@@ -121,7 +121,8 @@
       <div><span class="ln" style="border-top:3px dashed var(--cortada)"></span>Calle cortada</div>
       <b>Evacuación</b>
       <div><span class="ln" style="border-top:5px solid var(--calle);opacity:.7"></span>Calle con gente (grosor = cantidad)</div>
-      <div><span class="ln" style="border-top:6px solid var(--navy);opacity:.25"></span>Ruta asignada por el sistema</div>
+      <div><span class="ln" style="border-top:6px solid var(--navy);opacity:.25"></span>Ruta asignada a pie</div>
+      <div><span class="ln" style="border-top:2.5px dashed var(--navy);opacity:.7"></span>Ruta asignada en auto</div>
       <div><span class="pt" style="background:#fff;border:3px solid var(--salvo);width:12px;height:12px"></span>Punto de encuentro</div>
     </div>
   </div>
@@ -549,7 +550,8 @@ function dibujarPlan(t) {
       if (asig) {
         for (const [rid, f] of Object.entries(asig)) {
           lineas.push(`<span class="modo">${MODO[modo]}</span>${nombreRuta(rid)}${f < 1 ? ` · ${Math.round(f * 100)} %` : ''}${sinMargen ? ' <span class="alerta">· sin margen</span>' : ''}`);
-          (D.rutas[rid] || []).forEach(i => L.polyline(D.tramos[i], { renderer: lienzo, color: C.navy, weight: 6, opacity: .18, interactive: false }).addTo(capaRutas));
+          const estilo = modo === 'auto' ? { weight: 2.5, opacity: .55, dashArray: '8 6' } : { weight: 7, opacity: .16 };
+          (D.rutas[rid] || []).forEach(i => L.polyline(D.tramos[i], { renderer: lienzo, color: C.navy, interactive: false, ...estilo }).addTo(capaRutas));
         }
       } else if (sinMargen) lineas.push(`<span class="modo">${MODO[modo]}</span><span class="alerta">sin ruta: decisión humana</span>`);
     }
