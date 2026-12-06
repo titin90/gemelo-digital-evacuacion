@@ -1,0 +1,65 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "liceo_a35",
+        "tipo": "punto",
+        "direccion": "noroeste",
+        "area_m2": 14852,
+        "nombre": "Liceo Industrial A-35",
+        "osm_way": 802764859,
+        "dist_zona_m": 661,
+        "nota": "Propuesta de Claude, por validar. area_m2 = área del predio en OSM: medir el área útil (sin edificios) antes de fijar la capacidad."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.50741,
+          -33.02282
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cancha_oeste",
+        "tipo": "punto",
+        "direccion": "oeste",
+        "area_m2": 6996,
+        "nombre": "Cancha (leisure=pitch)",
+        "osm_way": 27188032,
+        "dist_zona_m": 1355,
+        "nota": "Propuesta de Claude, por validar. area_m2 = área del predio en OSM: medir el área útil (sin edificios) antes de fijar la capacidad."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.51481,
+          -33.02385
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "colegio_manneken_pis",
+        "tipo": "punto",
+        "direccion": "norte",
+        "area_m2": 10431,
+        "nombre": "Colegio Manneken Pis",
+        "osm_way": 917803726,
+        "dist_zona_m": 1316,
+        "nota": "Propuesta de Claude, por validar. area_m2 = área del predio en OSM: medir el área útil (sin edificios) antes de fijar la capacidad."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.49886,
+          -33.00828
+        ]
+      }
+    }
+  ]
+}

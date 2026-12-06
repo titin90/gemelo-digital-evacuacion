@@ -12,7 +12,7 @@ Reemplaza los valores de relleno del gemelo por datos reales. Hoy el grafo usa e
 
 | # | Tarea | Depende de | Estado |
 | --- | --- | --- | --- |
-| B0 | Insumos manuales: zona de evacuación (H1), 3 destinos (H2), probar Censo 2017 (H6) | — | Pendiente |
+| B0 | Insumos manuales: zona de evacuación (H1), 3 destinos (H2), probar Censo 2017 (H6) | — | H6 resuelto; H1 y H2 con propuesta por validar |
 | B1 | Área del grafo = zona + 1,5 km; filtrado por polígono; grafos por caso | B0 (zona); se programa antes con datos sintéticos | Pendiente |
 | B2 | Sectores automáticos por salida del cerro; destinos con capacidad y sumideros | B1, B3 | Pendiente |
 | B3 | Población por manzana o por edificio, repartida en nodos | B1 | Pendiente |
@@ -27,6 +27,12 @@ Integra B1 a `main` apenas esté lista: C3 la necesita para generar el grafo del
 | H1 | Zona de evacuación de El Olivar / Villa Independencia, siguiendo quebradas y avenidas | `insumos/zona_evacuacion.geojson` | `docs/conclusiones-datos.md`, punto 4, paso A (geojson.io, ~20 min) |
 | H2 | 3 destinos físicos fuera de la zona, en direcciones distintas, con área útil medida | `insumos/destinos.geojson` (`id`, `tipo: "punto"`, `direccion`, `area_m2`) | Punto 4, paso D (~30 min) |
 | H6 | Probar la descarga del Censo 2017 por manzana: **máximo 15 min** | Enlace o archivo, o «no disponible» anotado en este archivo | Punto 3, paso A |
+
+### Resultado de B0 (2026-12-06)
+
+- **H6 · Censo 2017: disponible.** El INE publica las manzanas urbanas 2017 en un servicio ArcGIS público y consultable (sin clave): `https://services5.arcgis.com/hUyD8u3TeZLKPe4T/arcgis/rest/services/Manzana_2017_2/FeatureServer/0`, con campos `MANZENT`, `COMUNA`, `TOTAL_PERSONAS`, `TOTAL_VIVIENDAS` y tipos de vivienda (`VIV_TIPO_MEDIAGUA`, materiales). Máximo 2.000 registros por consulta: paginar con `resultOffset`. Se encontró a través del visor «CENSO 2017 · Manzanas y Entidades» del INE. En el área de la zona + 1,5 km hay 1.006 manzanas de Viña del Mar (78.045 personas) y 173 de Quilpué (16.390): el área del grafo cruza a Quilpué. B3 usa esta fuente (plan A del punto 3); las huellas de edificios quedan como respaldo.
+- **H1 · Zona (propuesta, por validar):** unión de las Unidades Vecinales del INE Olivar Norte, Olivar Sur y Villa Independencia (servicio `https://geodatos.ine.cl/server/rest/services/Geodatos_Abiertos/Dato_Vecino/MapServer/0`): 1,65 km², 143 manzanas y 11.676 personas en 2017. La capa de UV trae 6.851 personas en esas tres UV, al parecer del Censo 2024 (levantado después del incendio; no verificado). La caída frente a 2017 respalda descartar el Censo 2024 (P3-S1). En OSM, El Olivar y Villa Independencia son puntos, sin polígono.
+- **H2 · Destinos (propuesta, por validar):** Liceo Industrial A-35 (noroeste, predio de 14.852 m², a 661 m de la zona), cancha al oeste (6.996 m², a 1.355 m) y Colegio Manneken Pis (norte, 10.431 m², a 1.316 m). Se evitó el sureste porque el fuego de 2024 llegó desde ese lado, y el Jardín Botánico por su vegetación. `area_m2` es el área del predio en OSM: hay que medir el área útil antes de fijar la capacidad.
 
 ## B1 · Zona, área del grafo y grafos por caso
 
