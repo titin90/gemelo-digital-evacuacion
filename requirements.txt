@@ -14,5 +14,6 @@ folium
 plotly
 streamlit
 pytest
+streamlit-folium
 scipy  # scripts/perimetro_dnbr.py e isocronas_borrador.py (C1)
 requests  # STAC y token de Planetary Computer (C1)
