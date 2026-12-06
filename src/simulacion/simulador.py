@@ -185,10 +185,20 @@ def _iso_to_minutes(iso_str, hora_alerta):
 
 class Simulador:
     def __init__(self, grafo, catalogo, cierres, parametros):
-        self.grafo = grafo
+        # grafo puede ser un único grafo o un dict {modo: grafo}
+        if isinstance(grafo, dict):
+            self.grafos = grafo
+            self.grafo = grafo.get('auto') or grafo.get('autos') or next(iter(grafo.values()))
+        else:
+            self.grafos = {'auto': grafo, 'pie': grafo}
+            self.grafo = grafo
         self.catalogo = catalogo or {}
         self.parametros = {**DEFAULT_PARAMS, **(parametros or {})}
         self.cierres = self._parse_cierres(cierres or [])
+
+    def _grafo_para(self, modo):
+        modo = _normalizar_modo(modo)
+        return self.grafos.get(modo) or self.grafo
 
     def _parse_cierres(self, cierres):
         hora_alerta = self.parametros.get('hora_alerta')
@@ -233,7 +243,7 @@ class Simulador:
         rutas = self._rutas_para(sector, modo)
         abiertas = []
         for r in rutas:
-            tramos = _tramos_de(self.grafo, r)
+            tramos = _tramos_de(self._grafo_para(r.get('modo', 'auto')), r)
             if not any(e in cerrados for e in tramos):
                 abiertas.append(r)
         if not abiertas:
@@ -243,25 +253,39 @@ class Simulador:
     # ---- tramos ----
     def _capacidad(self, edge_id, modo):
         modo = _normalizar_modo(modo)
-        data = _edge_data(self.grafo, edge_id)
+        grafo = self._grafo_para(modo)
+        data = _edge_data(grafo, edge_id)
+        # el gemelo guarda 'capacity' en pistas (2-3); el simulador necesita personas/min
+        if isinstance(data, dict) and 'capacity' in data:
+            try:
+                cap = float(data['capacity'])
+                if cap >= 10:  # ya es personas/min
+                    return cap
+                # es pistas — convertir con la tabla de capacidad
+                hw, lanes, _ = _highway_of(grafo, edge_id)
+                base = (CAPACIDAD_AUTO if modo == 'auto' else CAPACIDAD_PIE).get(hw, 80)
+                return base * max(1, int(cap)) if modo == 'auto' else base
+            except (TypeError, ValueError):
+                pass
         if isinstance(data, dict) and 'capacidad' in data:
             try:
                 return float(data['capacidad'])
             except (TypeError, ValueError):
                 pass
-        hw, lanes, _ = _highway_of(self.grafo, edge_id)
+        hw, lanes, _ = _highway_of(grafo, edge_id)
         base = (CAPACIDAD_AUTO if modo == 'auto' else CAPACIDAD_PIE).get(hw, 80)
         return base * max(1, lanes) if modo == 'auto' else base
 
     def _tiempo_tramo(self, edge_id, modo):
         modo = _normalizar_modo(modo)
-        data = _edge_data(self.grafo, edge_id)
+        grafo = self._grafo_para(modo)
+        data = _edge_data(grafo, edge_id)
         if isinstance(data, dict) and 'time' in data:
             try:
                 return max(0.1, float(data['time']) / 60.0)
             except (TypeError, ValueError):
                 pass
-        hw, lanes, length = _highway_of(self.grafo, edge_id)
+        hw, lanes, length = _highway_of(grafo, edge_id)
         speed = (VELOCIDAD_AUTO if modo == 'auto' else VELOCIDAD_PIE).get(hw, 30)
         if speed <= 0:
             return 1.0
@@ -332,7 +356,7 @@ class Simulador:
             return
         elapsed = -g.tiempo_salida
         cum = 0.0
-        tramos = _tramos_de(self.grafo, ruta)
+        tramos = _tramos_de(self._grafo_para(ruta.get('modo', 'auto')), ruta)
         for edge in tramos:
             t_edge = self._tiempo_tramo(edge, g.modo)
             if cum + t_edge >= elapsed:
@@ -353,7 +377,7 @@ class Simulador:
             ruta = self._ruta_de(g.ruta_id)
             if ruta is None:
                 return
-            tramos = _tramos_de(self.grafo, ruta)
+            tramos = _tramos_de(self._grafo_para(ruta.get('modo', 'auto')), ruta)
             if t >= g.tiempo_salida:
                 if tramos:
                     g.people_in_edge = {tramos[0]: g.tamano}
@@ -389,7 +413,7 @@ class Simulador:
                 if nueva is None:
                     g.at_risk += upstream
                 else:
-                    tramos_new = _tramos_de(self.grafo, nueva)
+                    tramos_new = _tramos_de(self._grafo_para(nueva.get('modo', 'auto')), nueva)
                     first_new = tramos_new[0] if tramos_new else None
                     if first_new is not None:
                         g.people_in_edge[first_new] = g.people_in_edge.get(first_new, 0.0) + upstream

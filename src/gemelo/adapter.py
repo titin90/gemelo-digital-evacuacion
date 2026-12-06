@@ -1,0 +1,83 @@
+"""Adapter: convierte el gemelo + catálogo al formato esperado por el simulador."""
+import json
+from pathlib import Path
+
+import networkx as nx
+import osmnx as ox
+
+
+def cargar_gemelo(data_dir='data'):
+    data_dir = Path(data_dir)
+    with open(data_dir / 'gemelo.json') as f:
+        gemelo = json.load(f)
+    G_autos = ox.load_graphml(data_dir / 'grafo_autos.graphml')
+    G_pie = ox.load_graphml(data_dir / 'grafo_a_pie.graphml')
+    return gemelo, G_autos, G_pie
+
+
+def cargar_catalogo(data_dir='data'):
+    data_dir = Path(data_dir)
+    with open(data_dir / 'catalogo_rutas.json') as f:
+        return json.load(f)
+
+
+def catalogo_para_simulador(catalogo_generador, modo=None):
+    """Convierte el catálogo del generador al formato que espera el simulador.
+
+    El simulador espera: {'rutas': [...], 'sectores': {sector_id: {poblacion, ...}}}
+    Carga ambos modos (autos y a_pie) si modo es None.
+    """
+    modos = [modo] if modo else ['autos', 'a_pie']
+    rutas = []
+    for m in modos:
+        rutas.extend(catalogo_generador.get('modos', {}).get(m, []))
+    # El simulador usa modo 'autos'/'a_pie' — normalizar a 'auto'/'pie'
+    rutas_norm = []
+    for r in rutas:
+        if r.get('error'):
+            continue
+        rutas_norm.append({
+            'id': r['id'],
+            'modo': r.get('modo', modo),
+            'sector': r.get('sector'),
+            'destino': r.get('destino'),
+            'tipo': r.get('tipo', 'principal'),
+            'tramos': r.get('tramos', []),
+            'largo_m': r.get('largo_m', 0),
+            'tiempo_libre_s': r.get('tiempo_libre_s', 0),
+            'capacidad_cuello': r.get('capacidad_cuello', 0),
+        })
+    return {'rutas': rutas_norm}
+
+
+def sectores_para_simulador(gemelo):
+    """Convierte la lista de sectores del gemelo al dict que espera el simulador."""
+    sectores = {}
+    for s in gemelo.get('sectores', []):
+        sectores[s['id']] = {
+            'id': s['id'],
+            'nombre': s.get('nombre', s['id']),
+            'centro': s.get('centro'),
+            'poblacion': s.get('poblacion', 0),
+            'bbox': s.get('bbox'),
+        }
+    return sectores
+
+
+def construir_catalogo_simulador(gemelo, catalogo_generador, modo=None):
+    """Arma el catálogo completo para el simulador."""
+    cat = catalogo_para_simulador(catalogo_generador, modo)
+    cat['sectores'] = sectores_para_simulador(gemelo)
+    return cat
+
+
+def ejecutar_simulacion(data_dir='data', modo=None, parametros=None, cierres=None, semilla=42):
+    """Carga gemelo + catálogo y ejecuta la simulación."""
+    from src.simulacion.simulador import simular
+
+    gemelo, G_autos, G_pie = cargar_gemelo(data_dir)
+    catalogo = cargar_catalogo(data_dir)
+    catalogo_sim = construir_catalogo_simulador(gemelo, catalogo, modo)
+    grafos = {'auto': G_autos, 'pie': G_pie}
+
+    return simular(grafos, catalogo_sim, cierres or [], parametros or {}, semilla)
