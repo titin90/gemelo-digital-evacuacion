@@ -53,11 +53,11 @@ Las dos no se excluyen: la 1 mejora el plan y la 2 lo audita.
 Interfaz I3 del plan: cada caso tiene su carpeta de datos.
 
 - En `app/main.py`, cambia `ESCENARIOS_DISPONIBLES` a `["ejemplo_vina_2024", "aluvion_2026"]`, los nombres de los archivos de `scenarios/`, sin tilde.
-- Agrega `DATA_DIR_CASO = {'vina_2024': 'data', 'incendio_2024': 'data', 'aluvion_2026': 'data/aluvion_2026'}`. La app carga el gemelo, el catálogo y los cierres desde `REPO_ROOT / DATA_DIR_CASO[escenario.caso]`.
+- Agrega `DATA_DIR_CASO = {'vina_2024': 'data', 'incendio_2024': 'data', 'aluvion_2026': 'data/aluvion_2026'}` en **`src/gemelo/adapter.py`** (no en la app: los tests no pueden importar `streamlit`). La app lo importa y carga el gemelo, el catálogo y los cierres desde `REPO_ROOT / DATA_DIR_CASO[escenario.caso]` (con `cargar_gemelo(data_dir)` y `cargar_catalogo(data_dir)`).
 - `ruta_cierres(caso, data_dir)` (T03) recibe esa carpeta.
 - Si la carpeta del caso no tiene `gemelo.json`, la app muestra `st.info("Faltan los datos del caso <caso> en <carpeta>: ver data/README.md")` y no se cae.
 - El mapa se centra en el centro del bbox de `gemelo.json` y no en las coordenadas fijas de El Olivar.
-- Test: `DATA_DIR_CASO` cubre los casos de todos los JSON de `scenarios/` (lee el campo `caso` de cada uno, excepto los de `scenarios/comportamiento/`).
+- Test (número 7 de T03, en `tests/test_cierres.py`): `DATA_DIR_CASO` cubre los casos de todos los JSON de `scenarios/` (lee el campo `caso` de cada uno, excepto los de `scenarios/comportamiento/`).
 
 ## A5 · Comportamiento por sector y campamentos
 

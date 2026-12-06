@@ -17,6 +17,8 @@ El método reemplaza a `scripts/contrato_cierres_goes.py`, que usa círculos de 
 
 - Crear: `src/amenaza/llegada.py`, `scripts/cierres_desde_isocronas.py`, `tests/test_llegada.py`
 
+Los cierres se calculan sobre **los dos grafos** (autos y a pie): veredas, pasajes y escaleras solo existen en el grafo a pie, y el 70 % evacúa a pie.
+
 ## Qué hacer
 
 ### 1. `src/amenaza/llegada.py`
@@ -31,6 +33,8 @@ CELDA_M = 10                 # P2-M2
 CONFIANZA = {'alta': 0.8, 'media': 0.6, 'baja': 0.4}   # P2-S4
 ```
 
+Crea **una sola vez**, a nivel de módulo, los `pyproj.Transformer` de lon/lat a `CRS_METRICO` y de vuelta (`always_xy=True`). `minima_cerca` se llama una vez por tramo (~14.000 veces con los dos grafos reales): no crees un `Transformer` en cada llamada.
+
 Funciones:
 
 - `leer_isocronas(path) -> list[dict]`: lee el GeoJSON. Cada feature se convierte en `{'hora': datetime, 'confianza': float, 'poligono': shapely Polygon en CRS_METRICO}`.
@@ -42,7 +46,7 @@ Funciones:
   - `@classmethod desde_isocronas(cls, isocronas, perimetro, celda=CELDA_M)`: construye la grilla sobre los límites del perímetro. Para cada centro de celda `p`:
     - Fuera del perímetro: `NaN` (P2-S3).
     - Dentro de la primera isócrona: la hora de la primera.
-    - Si la primera isócrona que lo contiene es la `k`, con `k > 0`: `t = t[k-1] + (t[k] - t[k-1]) * d1 / (d1 + d2)`, donde `d1` es la distancia de `p` al borde de la isócrona `k-1` y `d2` la distancia al borde de la isócrona `k` (P2-M2). La confianza es la de la isócrona más cercana de las dos.
+    - Si la primera isócrona que lo contiene es la `k`, con `k > 0`: `t = t[k-1] + (t[k] - t[k-1]) * d1 / (d1 + d2)`, donde `d1` es la distancia de `p` al borde de la isócrona `k-1` y `d2` la distancia al borde de la isócrona `k` (P2-M2). **El borde es `poligono.boundary`**: `shapely.distance(punto, poligono)` vale 0 para un punto dentro del polígono y haría `d2 = 0`. La confianza es la de la isócrona más cercana de las dos.
     - Dentro del perímetro pero fuera de todas las isócronas: la hora y la confianza de la última isócrona. Cuenta esas celdas y guárdalas en el atributo `celdas_fuera_de_isocronas`.
     - Usa operaciones vectorizadas (`shapely.contains_xy`, `shapely.distance` sobre arrays de `shapely.points`), no bucles de Python por celda.
     - `t_ref` es la hora de la primera isócrona.
@@ -53,6 +57,7 @@ Funciones:
   - La geometría del tramo es `data['geometry']` si existe (en lon/lat) y, si no, la línea recta entre los nodos (`x`, `y`).
   - `closes_at` = `llegada.minima_cerca(geom, margen_m)` (P2-M3). Si es `None`, el tramo no se cierra.
   - Devuelve dicts `{'edge': f'{u}-{v}-{k}', 'closes_at': hora.isoformat(), 'confidence': confianza}`.
+- `unir_cierres(*listas) -> list[dict]`: une listas de cierres (una por grafo). Si un `edge` aparece en más de una, conserva el de `closes_at` más temprano (y su `confidence`). Orden de salida: por `edge`.
 
 ### 2. `scripts/cierres_desde_isocronas.py`
 
@@ -62,13 +67,13 @@ CLI con `argparse` y estas rutas por defecto, relativas a `ROOT = Path(__file__)
 | --- | --- |
 | `--isocronas` | `insumos/isocronas_2024.geojson` |
 | `--perimetro` | `insumos/perimetro_2024.geojson` |
-| `--grafo` | `data/grafo_autos.graphml` |
+| `--grafos` | `data/grafo_autos.graphml data/grafo_a_pie.graphml` (`nargs='+'`) |
 | `--margen` | `100` |
 | `--caso` | `vina_2024` |
 | `--raster` | `data/llegada_vina_2024.npz` |
 | `--salida` | `data/cierres_vina_2024.json` |
 
-Pasos: leer las isócronas y el perímetro → `LlegadaFuego.desde_isocronas` → `guardar(raster)` → cargar el grafo con `ox.load_graphml` (importa `osmnx` dentro de `main`) → `cierres_desde_llegada` → escribir el contrato `{"case": caso, "hazard": "fire", "margen_m": margen, "closures": [...]}` con `indent=2`. Imprime cuántas celdas tienen fuego, cuántas quedaron fuera de las isócronas y cuántos tramos se cierran. Si falta algún insumo, termina con un mensaje claro que nombre el archivo y diga que se dibuja a mano (paso D del punto 2).
+Pasos: leer las isócronas y el perímetro → `LlegadaFuego.desde_isocronas` → `guardar(raster)` → para cada grafo de `--grafos`: cargarlo con `ox.load_graphml` (importa `osmnx` dentro de `main`) y `cierres_desde_llegada` → `unir_cierres` → escribir el contrato `{"case": caso, "hazard": "fire", "margen_m": margen, "closures": [...]}` con `indent=2`. Imprime cuántas celdas tienen fuego, cuántas quedaron fuera de las isócronas y cuántos tramos se cierran por grafo y en total. Si falta algún insumo, termina con un mensaje claro que nombre el archivo y diga que se dibuja a mano (paso D del punto 2).
 
 ### 3. `tests/test_llegada.py`
 
@@ -85,16 +90,19 @@ Tests (tolerancia de 1 minuto, por las celdas de 10 m):
 4. Punto en `C + (1200, 0)` → `(None, None)`.
 5. `minima_cerca` con el punto `C + (700, 0)` y radio 150 → ≈ 18:17,5 (la celda más temprana está cerca de `C + (550, 0)`).
 6. Una isócrona como `LineString` abierta lanza `ValueError`.
-7. Isócronas desordenadas en el archivo se ordenan por hora; isócronas que se cruzan lanzan `ValueError`.
+7. Isócronas desordenadas en el archivo se ordenan por hora. Isócronas que se cruzan lanzan `ValueError`: usa la de medio lado 200 centrada en `C` y una de medio lado 600 centrada en `C + (500, 0)`, que va de x = −100 a 1100 y no contiene a la primera (que llega a x = −200).
 8. `guardar` y `cargar` conservan `minutos`, `t_ref` y la geometría de la grilla.
-9. `cierres_desde_llegada` sobre un `nx.MultiDiGraph` con dos tramos: uno de `C + (400, 0)` a `C + (500, 0)` (con margen 100, la celda más temprana queda cerca de `C + (300, 0)`: se cierra ≈ 18:05) y otro de `C + (1500, 0)` a `C + (1600, 0)` (no se cierra). Usa `x` y `y` en lon/lat en los nodos.
+9. `cierres_desde_llegada` sobre un `nx.MultiDiGraph` con dos tramos: uno de `C + (400, 0)` a `C + (500, 0)` (con margen 100, la celda más temprana queda cerca de `C + (300, 0)`: se cierra ≈ 18:05). Nota sobre el test 5: con celdas de 10 m la celda más temprana está en x = 555 y da 18:17,75, dentro de la tolerancia y otro de `C + (1500, 0)` a `C + (1600, 0)` (no se cierra). Usa `x` y `y` en lon/lat en los nodos.
+10. `unir_cierres` con `[{'edge': 'a-b-0', 'closes_at': '2024-02-02T18:20:00-03:00', 'confidence': 0.6}]` y `[{'edge': 'a-b-0', 'closes_at': '2024-02-02T18:10:00-03:00', 'confidence': 0.4}, {'edge': 'c-d-0', ...}]` devuelve 2 cierres, y el de `a-b-0` es el de 18:10 con confianza 0.4.
 
 ## Criterios de aceptación
 
 - [ ] `src/amenaza/llegada.py` no importa `osmnx` ni `geopandas`.
 - [ ] Construir la grilla no recorre las celdas con bucles de Python.
 - [ ] El contrato de salida tiene el formato de `docs/producto.md` («3. Amenaza: contrato de cierres») más `margen_m`.
-- [ ] Los 9 tests nuevos y todos los existentes pasan.
+- [ ] Los 10 tests nuevos y todos los existentes pasan.
+- [ ] Hay un solo `Transformer` por sentido, a nivel de módulo (`grep -n "Transformer" src/amenaza/llegada.py`).
+- [ ] El script procesa los dos grafos por defecto.
 - [ ] `python3 -m py_compile scripts/cierres_desde_isocronas.py` no da error.
 
 ## Comando de prueba

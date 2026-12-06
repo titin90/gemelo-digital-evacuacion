@@ -16,7 +16,9 @@ Lo que se pide:
 ## Archivos
 
 - Crear: `src/amenaza/cierres.py`, `tests/test_cierres.py`
-- Modificar: `app/main.py` (el simulador ya cierra por pares desde A0c)
+- Modificar: `app/main.py`, `src/gemelo/adapter.py` (solo para agregar `DATA_DIR_CASO`, ver A1b en `tareas/flujo-A.md`). El simulador ya cierra por pares desde A0c: no lo toques.
+
+Esta tarea se hace **junto con A1b** (`tareas/flujo-A.md`, sección «A1b · Datos por caso en la app»).
 
 ## Qué hacer
 
@@ -55,10 +57,10 @@ CASO_A_ARCHIVO = {
 - La corrida del botón «Ejecutar simulación» usa `cierres` en lugar de `[]`.
 - Barrido del reloj de decisión:
   - Escribe `barrido_alerta(grafos, catalogo_sim, cierres, parametros, inicio, fin, paso)`. Recorre las horas de alerta de `inicio` a `fin` inclusive, cada `paso` minutos (strings `'HH:MM'`, `paso` entero). Para cada hora corre `simular` con una copia de `parametros` donde `hora_alerta` es esa hora. Devuelve una lista de tuplas `(minutos_del_dia, total_en_riesgo)`.
-  - Toma `inicio`, `fin` y `paso` del escenario (`escenario.inicio`, `escenario.fin`, `escenario.paso`; `paso` viene como `'5min'`, conviértelo a entero).
-  - Envuelve el barrido en una función con `@st.cache_data`, con `hash_funcs` o con argumentos serializables (por ejemplo, pasa `json.dumps` de parámetros y cierres), para no repetirlo si nada cambió.
+  - Toma `inicio`, `fin` y `paso` del escenario (`escenario.inicio`, `escenario.fin`, `escenario.paso`; `paso` viene como `'5min'`: conviértelo con `_minutos` de `src/config/escenario.py`).
+  - Envuelve el barrido en una función con `@st.cache_data` con esta firma: `_barrido_cacheado(_grafos, _catalogo, clave, cierres_json, parametros_json, inicio, fin, paso)`. Streamlit **no** hashea los parámetros que empiezan con `_` (los grafos y el catálogo no se pueden hashear); `clave` es el caso del escenario, y `cierres_json` y `parametros_json` son `json.dumps(..., sort_keys=True)`. Dentro, vuelve a cargar los JSON y llama a `barrido_alerta`.
   - El barrido corre al presionar «Ejecutar simulación», junto con la corrida simple.
-  - Cambia `reloj_de_decision(resultado)` por `reloj_de_decision(barrido)`: dibuja los puntos reales del barrido y mantiene las líneas verticales de 18:00, 18:15 y 18:37. Sin barrido, muestra el gráfico vacío como hoy.
+  - Cambia `reloj_de_decision(resultado)` por `reloj_de_decision(barrido, escenario)`: dibuja los puntos reales del barrido. El rango y las marcas del eje salen de `escenario.inicio` y `escenario.fin` (no fijos en 17:40–18:40), y la línea roja «real» va en `escenario.hora_alerta` (no fija en 18:37). Mantén las líneas punteadas de 18:00 y 18:15. Sin barrido, muestra el gráfico vacío como hoy.
   - Muestra el tiempo total del barrido con `st.caption`. Si pasa de 10 segundos, agrega `st.warning` sugiriendo bajar `cohortes_salida` o usar un paso de barrido mayor (`docs/producto.md`, tabla de riesgos).
 
 ## Tests (`tests/test_cierres.py`)
@@ -67,12 +69,14 @@ CASO_A_ARCHIVO = {
 2. `preparar_cierres` con números: `closes_at=30` y `adelantar_minutos=5` da `25`.
 3. `confianza_minima=0.6` descarta un cierre con `confidence=0.4` y conserva uno sin `confidence`.
 4. El contrato original no cambia después de `preparar_cierres`.
-5. Con el grafo y el catálogo de `tests/test_simulacion.py` (`_grafo_pequeno`, `_catalogo_pequeno`, `_parametros`): un cierre sobre el sentido **inverso** `'destino-sector-0'` con `closes_at=0` deja a la ruta `r_auto` (tramo `sector-destino-0`) como cerrada. Con `'convergencia': {'activa': False}`, nadie llega a destino por `r_auto`: todos los grupos de auto que obedecen terminan en riesgo o rerutados, y el resultado difiere del de la corrida sin cierres.
+5. Con el grafo y el catálogo de `tests/test_simulacion.py` (`_grafo_pequeno`, `_catalogo_pequeno`, `_parametros`), `'convergencia': {'activa': False}`, semilla 42 y un cierre sobre el sentido **inverso** `{'edge': 'destino-sector-0', 'closes_at': 0}`: el cierre corta los dos tramos `sector→destino` (claves 0 y 1, porque `par` ignora la clave), así que todos se rerutan por `medio`. Valores verificados: evacuados `{'s1': 100.0}`, en riesgo `{'s1': 0.0}` y `sorted(resultado['colas_por_tramo']) == ['medio-destino-0', 'sector-medio-0']`.
 6. `ruta_cierres('incendio_2024', 'data')` termina en `cierres_vina_2024.json`; `ruta_cierres('otro')` es `None`.
+7. (A1b) `DATA_DIR_CASO`, importado de `src.gemelo.adapter`, cubre el campo `caso` de todos los JSON de `scenarios/` (sin `scenarios/comportamiento/`). **No** importes `app/main.py` en los tests: el comando de prueba no instala `streamlit`.
 
 ## Criterios de aceptación
 
 - [ ] `git diff --stat`: no toca `src/simulacion/simulador.py`.
+- [ ] Los tests no importan `app/main.py` ni `streamlit`.
 - [ ] `app/main.py` ya no llama a `simular` con `[]` como cierres.
 - [ ] El reloj de decisión usa resultados del barrido, no un valor repetido.
 - [ ] La app sigue funcionando sin archivo de cierres (muestra el aviso y corre).
