@@ -277,6 +277,7 @@ La tabla viene de `docs/conclusiones-datos.md`, que registra las decisiones sobr
 | P8-M3 | 8 | Método | La plataforma muestra aparte las personas en riesgo que viven en campamentos, o un aviso si no se modelaron. |
 | P8-S1 | 8 | Supuesto | La población de campamentos se comporta por defecto según el escenario pesimista del punto 5 (editable). |
 | P8-L1 | 8 | Límite | Si no hay catastro ni polígonos confiables, el modelo no representa a la población de campamentos, que concentró la mayoría de las víctimas de 2024. |
+| P8-L2 | 8 | Límite | Los hogares del catastro de Minvu son un piso: en la zona quemada de Viña suman unos 1.200, frente a 2.175 viviendas de campamento afectadas según el municipio. |
 
 ## Plan de trabajo
 
