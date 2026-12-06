@@ -87,6 +87,17 @@ def test_ejemplo_vina_carga():
     assert 'tiempo_salida_min_min' not in e.comportamiento
 
 
+def test_aviso_campamentos_por_defecto():
+    e = Escenario()
+    assert e.poblacion['campamentos_modelados'] is False
+    assert '2.175' in e.poblacion['aviso_campamentos']
+    assert '4.777' in e.poblacion['aviso_campamentos']
+    e_vina = ConfigEscenario().load('ejemplo_vina_2024')
+    assert e_vina.poblacion['campamentos_modelados'] is False
+    assert '2.175' in e_vina.poblacion['aviso_campamentos']
+    assert '4.777' in e_vina.poblacion['aviso_campamentos']
+
+
 def test_pct_presentes_escala_la_poblacion():
     G, cat = _grafo_pequeno(), _catalogo_pequeno()
     total = lambda r: sum(g['tamano'] for g in r['grupos'])

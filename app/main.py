@@ -246,6 +246,15 @@ def curve_placeholder(titulo):
     return fig
 
 
+def aviso_campamentos(escenario):
+    """Aviso fijo si los campamentos no están modelados (P8-L1)."""
+    if not escenario.poblacion.get("campamentos_modelados"):
+        st.warning(escenario.poblacion["aviso_campamentos"])
+    else:
+        # T13: mostrar personas en riesgo en campamentos
+        pass
+
+
 def main():
     st.set_page_config(page_title="Gemelo digital de evacuación", layout="wide")
     st.title("Gemelo digital de evacuación")
@@ -387,6 +396,7 @@ def main():
             )
         elif not barrido:
             st.caption("Ejecute la simulación para llenar el gráfico")
+        aviso_campamentos(escenario)
 
     with tab_mapa:
         st.subheader("Convergencia y congestión")
@@ -435,6 +445,7 @@ def main():
                 f"Riesgo por sector: " +
                 " · ".join(f"{s}: {v:.0f}" for s, v in resultado.get('personas_en_riesgo_por_sector', {}).items())
             )
+        aviso_campamentos(escenario)
 
     with tab_sae:
         st.subheader("Mensaje SAE por sector")
