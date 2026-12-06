@@ -9,7 +9,7 @@ Cómo se usa: se agrega una sección por punto a medida que se revisa. La secci�
 | # | Punto | Estado | Conclusión en una línea |
 | --- | --- | --- | --- |
 | 1 | Grafo de la red vial | Fuera de este archivo | Lo resuelve otra persona del equipo |
-| 2 | Isócronas del fuego (2024) | Método definido, sin ejecutar | Isócronas a mano con horas de GOES-16 y borde de Sentinel-2; FIRMS no hace falta |
+| 2 | Isócronas del fuego (2024) | Ejecutado (borrador) | Perímetro por dNBR de Sentinel-2 e isócronas generadas por script y calibradas con GOES-16; falta revisarlas a mano |
 | 3 | Población por manzana | Método definido, sin ejecutar | Censo 2017 por manzana; plan B huellas de Google/Microsoft × 3,1; factor de presencia editable al 100 % |
 | 4 | Polígono, sectores y destinos | Método definido, sin ejecutar | Zona por límites del cerro; grafo con buffer de 1,5 km; sectores automáticos por salida; destinos mixtos |
 | 5 | Valores «a calibrar» | Método definido, sin ejecutar | Supuestos declarados con control de 75 min; salida en curva en S (Weibull); salida espontánea por distancia al fuego; 3 escenarios de comportamiento |
@@ -93,6 +93,18 @@ Si GOES y la cronología no coinciden, manda GOES para las horas del fuego y la 
 5. Salida: `cierres_vina_2024.json` con el formato del contrato de cierres de la documentación general.
 6. El desplazamiento «adelantar o atrasar la amenaza» y el margen de distancia se aplican al correr cada escenario. No se graban en el archivo, para que sigan siendo editables.
 
+### Cómo se ejecutó (2026-12-06)
+
+Los pasos A, B y D se ejecutaron con estos cambios respecto de lo de arriba:
+
+| Paso | Plan | Lo que se hizo | Por qué |
+| --- | --- | --- | --- |
+| A · GOES | Script del Anexo A | Igual. 18 pasadas (17:00 a 19:50), 28 píxeles con fuego confirmado en dos pasadas seguidas. El fuego avanza de sur a norte: lat −33,15 a las 17:00, −33,08 a las 17:30, −33,05 a las 17:50–18:20, −33,03 (El Olivar) a las 18:40 y −33,01 a las 19:00 | — |
+| B · Perímetro | Dibujar a mano en Copernicus Browser; última imagen sin nubes antes del 2 feb | dNBR con B8A y B12 a 20 m, por script (`scripts/perimetro_dnbr.py`), con los archivos de Planetary Computer firmados con su token anónimo. Antes: 2 feb 2024, 11:37 (1,6 % de nubes). Después: 12 feb 2024 (0,06 %). Umbral 0,10; manchas ≥ 5 ha a ≤ 1,5 km de la principal. Resultado: 8.772 ha | Las imágenes del 23 y 28 de enero tenían 76 % de nubes; la del 2 de febrero es de antes del fuego. Un primer trazo a mano sobre color verdadero dejaba fuera El Olivar y cubría el 23 % de la mancha: en zona urbana una casa quemada y un techo gris se ven parecidos. Con umbral 0,27 (severidad moderada) El Olivar casi desaparece, porque en zona urbana hay poca vegetación que perder |
+| D · Isócronas | Dibujar 4 o 5 frentes a mano en geojson.io | Borrador por script (`scripts/isocronas_borrador.py`): distancia recorrida *dentro de la zona quemada* desde el extremo sur, convertida a hora con las detecciones GOES. Cada detección dice que el fuego llegó ahí a más tardar a esa hora; los frentes son la posición más tardía compatible con todas (envolvente inferior). Frentes: 18:00, 18:20, 18:40, 19:00 y el perímetro a las 19:40 | Los frentes quedan anidados por construcción y respetan GOES. Se omite 17:30 porque el escenario parte a las 17:40 y en El Olivar sirve más un frente a las 19:00 (pasa de 1 % a 55 % quemado). La envolvente es lo conservador para evacuar; el promedio (`--ajuste isotonica`) atrasa los frentes del norte entre 10 y 20 min |
+
+Contraste con la cronología: GOES confirma fuego en el píxel de El Olivar a las 18:40. El «18:20 en El Olivar» del plan original coincide con el píxel inmediatamente al sur (autopista y Jardín Botánico), cuya huella llega hasta el borde de El Olivar.
+
 ### Entregables
 
 | Archivo | Lo produce | Contenido |
@@ -105,8 +117,9 @@ Si GOES y la cronología no coinciden, manda GOES para las horas del fuego y la 
 ### Pendientes
 
 - [ ] Preguntar quién obtuvo los datos GOES citados en el plan de desarrollo original
-- [ ] Ejecutar los pasos A y B (pueden ir en paralelo)
-- [ ] Dibujar las isócronas (paso D)
+- [x] Ejecutar los pasos A y B (pueden ir en paralelo)
+- [x] Dibujar las isócronas (paso D): borrador por script
+- [ ] Revisar a mano el borde urbano del perímetro y el corredor norte de las isócronas
 - [ ] Escribir el script del paso E cuando el grafo esté listo
 
 ---
@@ -474,7 +487,7 @@ Lista para trasladar a la documentación general. Cada entrada lleva el punto de
 
 | ID | Punto | Tipo | Enunciado |
 | --- | --- | --- | --- |
-| P2-M1 | 2 | Método | El avance del fuego de 2024 se reconstruye con isócronas dibujadas a mano: horas desde GOES-16 ABI-L2-FDCF (cada 10 min) y borde desde la zona quemada en Sentinel-2. |
+| P2-M1 | 2 | Método | El avance del fuego de 2024 se reconstruye con isócronas: horas desde GOES-16 ABI-L2-FDCF (cada 10 min) y borde desde la zona quemada en Sentinel-2 (dNBR ≥ 0,10). El borrador de las isócronas se genera por script y se revisa a mano. |
 | P2-M2 | 2 | Método | El raster de hora de llegada (10 m, EPSG:32719) se interpola linealmente por distancia entre isócronas consecutivas. |
 | P2-M3 | 2 | Método | Un tramo se cierra a la hora de llegada más temprana dentro de su buffer de margen (100 m por defecto, editable). |
 | P2-S1 | 2 | Supuesto | Entre dos isócronas el fuego avanza de forma pareja; no se modelan saltos de brasas ni cambios de viento dentro de cada intervalo. |
@@ -483,6 +496,7 @@ Lista para trasladar a la documentación general. Cada entrada lleva el punto de
 | P2-S4 | 2 | Supuesto | La confianza de cada cierre se asigna por la fuente de la isócrona: alta 0,8 (GOES + perímetro), media 0,6 (solo GOES), baja 0,4 (solo cronología). Los valores son convención del equipo, no calibrados. |
 | P2-S5 | 2 | Supuesto | Si GOES y la cronología de prensa no coinciden, GOES manda para las horas del fuego y la cronología para las horas de decisión. |
 | P2-S6 | 2 | Límite | La reconstrucción es una aproximación y se presenta así; la incertidumbre se explora con el parámetro «adelantar o atrasar la amenaza». |
+| P2-S7 | 2 | Supuesto | Dentro de la zona quemada el fuego avanza igual en todas direcciones (sin viento ni pendiente): la forma de los frentes la da la mancha y el ritmo lo dan las detecciones GOES. Cada frente es la posición más tardía compatible con todas las detecciones. |
 | P3-M1 | 3 | Método | La población sale del Censo 2017 por manzana; si no está disponible, de huellas de edificios (Google o Microsoft) × personas por edificio. |
 | P3-M2 | 3 | Método | La población de cada manzana o edificio se reparte en partes iguales entre los nodos de la red peatonal en su borde. |
 | P3-S1 | 3 | Supuesto | La población de 2017 representa la del 2 de febrero de 2024. Se descarta el Censo 2024 porque se levantó después del incendio. |

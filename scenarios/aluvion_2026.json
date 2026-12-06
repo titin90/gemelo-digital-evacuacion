@@ -1,0 +1,63 @@
+{
+  "caso": "aluvion_2026",
+  "hora_alerta": "16:40",
+  "inicio": "16:00",
+  "fin": "17:00",
+  "paso": "5min",
+  "duracion": "180min",
+  "paso_simulacion": "1min",
+  "pct_objetivo": 0.90,
+  "red_vial": {
+    "capacidad_por_tipo_via": {},
+    "velocidad_por_tipo_via": {},
+    "efecto_pendiente": true,
+    "vias_solo_peatonales": ["footway", "steps", "pedestrian"],
+    "sentidos_transito": true
+  },
+  "poblacion": {
+    "fuente": "huellas",
+    "personas_por_vivienda": 3.1,
+    "pct_presentes": 1.00,
+    "ajuste_manual_por_sector": {},
+    "autos_por_hogar": 1.5,
+    "destinos_activos": [],
+    "capacidad_destinos": {}
+  },
+  "generador": {
+    "factor_penalizacion": 2.0,
+    "limite_lentitud": 1.5,
+    "parecido_max": 0.40,
+    "k_yen": 20,
+    "rutas_por_par": 2,
+    "capacidad_minima_cuello": null
+  },
+  "amenaza": {
+    "margen_distancia_m": 100,
+    "adelantar_minutos": 0,
+    "confianza_minima": 0.0
+  },
+  "convergencia": {
+    "umbral_margen_min": 10,
+    "rutas_plan": 3,
+    "histeresis": true,
+    "criterio_desempate": "capacidad"
+  },
+  "comportamiento": {
+    "escenario_comportamiento": "base",
+    "pct_sale_antes_alerta": 0.20,
+    "pct_no_sale": 0.05,
+    "pct_obedece": 0.70,
+    "distribucion_salida": "weibull",
+    "tiempo_salida_t5_min": 15,
+    "tiempo_salida_t95_min": 50,
+    "proporcion_auto_pie": 0.30,
+    "distancia_salida_espontanea_m": 300,
+    "control_mediana_max_min": 75,
+    "comportamiento_ruta_cerrada": "ruta_abierta_mas_cercana"
+  },
+  "intervenciones": {
+    "autos_abandonados": true,
+    "umbral_saturacion": 1.0,
+    "tramos_cortados": []
+  }
+}
