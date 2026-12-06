@@ -249,10 +249,10 @@ def generar_catalogo(G, sectores, destinos, modo='autos', k_alternativas=1):
                 rutas.append(_error_ruta(sector, destino, modo, origen_pt, destino_pt, 'sin ruta'))
                 continue
             rutas.append(_ruta_json(principal, sector, destino, 'principal', modo, origen_pt, destino_pt))
-            # alternativa: Yen (más dissimilar); si no encuentra ninguna, penalización
-            alternativas = rutas_yen(G, origen, destino_node, k=1 + k_alternativas, modo=modo)
+            # alternativa: penalización (rápida); Yen queda como fallback
+            alternativas = rutas_penalizacion(G, origen, destino_node, k=1 + k_alternativas, modo=modo)
             if len(alternativas) < 2:
-                alternativas = rutas_penalizacion(G, origen, destino_node, k=1 + k_alternativas, modo=modo)
+                alternativas = rutas_yen(G, origen, destino_node, k=1 + k_alternativas, modo=modo)
             for i, alt in enumerate(alternativas[1:], start=2):
                 rutas.append(_ruta_json(alt, sector, destino, f'alternativa{i - 1}', modo, origen_pt, destino_pt))
     return rutas
