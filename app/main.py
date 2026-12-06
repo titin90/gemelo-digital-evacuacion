@@ -197,6 +197,21 @@ def _min_a_hora(min_dia):
     return f"{min_dia // 60:02d}:{min_dia % 60:02d}"
 
 
+RUTAS_VISOR = {'sistema': 'Rutas del sistema', 'propia': 'Por su cuenta'}
+
+
+def simular_variante(grafos, catalogo_sim, cierres, parametros, horas, hora, rutas):
+    """La misma simulación con otra hora de alerta y/o sin plan (todos por su ruta más rápida)."""
+    p = dict(parametros)
+    p.pop('llegada_fuego_sector', None)
+    p['hora_alerta'] = hora
+    if horas is not None:
+        p['llegada_fuego_sector'] = minutos_desde_alerta(horas, hora)
+    if rutas == 'propia':
+        p['pct_obedece'] = 0.0
+    return simular_registrado(grafos, catalogo_sim, cierres, p, semilla=42)
+
+
 def barrido_alerta(grafos, catalogo_sim, cierres, parametros, inicio, fin, paso, horas=None):
     """Recorre las horas de alerta de inicio a fin inclusive, cada paso minutos.
 
@@ -681,7 +696,8 @@ def main():
     nombre_ruta, rutas = nombres_de_rutas(gemelo, catalogo)
 
     tab_alerta, tab_anim, tab_rutas, tab_sae, tab_comp = st.tabs([
-        "Hora de alerta", "Evacuación minuto a minuto", "Rutas y congestión", "Mensajes SAE", "Comparar escenarios"])
+        "Hora de alerta", "Evacuación minuto a minuto", "Rutas y congestión", "Mensajes SAE", "Comparar escenarios"],
+        key='pestana', on_change='rerun')
 
     with tab_alerta:
         st.markdown('<p class="intro">Cada punto es una simulación completa con la alerta emitida a esa hora. '
@@ -694,18 +710,72 @@ def main():
         tabla_sectores(resultado, gemelo)
 
     with tab_anim:
-        st.markdown(f'<p class="intro">Qué le pasa a cada residente con la alerta de las {escenario.hora_alerta}. '
-                    'Presiona <b>Ver el relato</b> para recorrer los momentos clave, o mueve la línea de tiempo.</p>',
-                    unsafe_allow_html=True)
+        st.markdown('<p class="intro">Qué le pasa a cada residente según la hora de la alerta y si sigue las rutas '
+                    'del sistema. Presiona <b>Ver el relato</b> para recorrer los momentos clave, o mueve la línea '
+                    'de tiempo.</p>', unsafe_allow_html=True)
         iso_path = REPO_ROOT / ISOCRONAS_CASO.get(escenario.caso, '')
         isocronas = (json.loads(iso_path.read_text(encoding='utf-8'))
                      if escenario.caso in ISOCRONAS_CASO and iso_path.exists() else {})
         llegada = (cargar_llegada(str(raster_path))
                    if raster_path is not None and raster_path.exists() else None)
-        datos = datos_visor(gemelo, grafos, resultado, corrida['cierres'], isocronas, escenario.hora_alerta,
-                            titulo=f"{info['titulo']} · alerta {escenario.hora_alerta}", amenaza=info['amenaza'],
-                            data_dir=data_dir, llegada=llegada)
-        st.iframe(html_visor(datos), height=720)
+
+        hora_real = escenario.hora_alerta
+        hora_mejor = _min_a_hora(min(barrido, key=lambda x: (x[1], x[0]))[0]) if barrido else None
+        opciones = sorted({hora_real, *(_min_a_hora(h) for h, _ in (barrido or []))}, key=_hora_a_min)
+
+        def etiqueta_hora(h):
+            marcas = [info['etiqueta_alerta'].lower()] if h == hora_real else []
+            if h == hora_mejor:
+                marcas.append('menor riesgo')
+            return f"{h} · {', '.join(marcas)}" if marcas else h
+
+        variantes = st.session_state.setdefault('variantes', {})
+
+        def resultado_de(hora, rutas):
+            if hora == hora_real and rutas == 'sistema':
+                return resultado
+            clave = (corrida['firma'], hora, rutas)
+            if clave not in variantes:
+                with st.spinner(f"Simulando alerta {hora} · {RUTAS_VISOR[rutas].lower()}…"):
+                    variantes[clave] = simular_variante(grafos, catalogo_sim, corrida['cierres'], parametros,
+                                                        horas, hora, rutas)
+            return variantes[clave]
+
+        def control(clave, hora_def, rutas_def):
+            c1, c2 = st.columns([1, 1.3])
+            hora = c1.selectbox("Hora de la alerta", opciones, index=opciones.index(hora_def),
+                                format_func=etiqueta_hora, key=f'{escenario_nombre}_{clave}_hora')
+            rutas = c2.segmented_control("Rutas", list(RUTAS_VISOR), default=rutas_def, required=True,
+                                         format_func=RUTAS_VISOR.get, key=f'{escenario_nombre}_{clave}_rutas')
+            return hora, rutas
+
+        def visor(hora, rutas, compacto=False):
+            datos = datos_visor(gemelo, grafos, resultado_de(hora, rutas), corrida['cierres'], isocronas, hora,
+                                titulo=(f"Alerta {hora} · {RUTAS_VISOR[rutas].lower()}" if compacto else
+                                        f"{info['titulo']} · alerta {hora} · {RUTAS_VISOR[rutas].lower()}"),
+                                amenaza=info['amenaza'], data_dir=data_dir, llegada=llegada)
+            if compacto:
+                datos.update(compacto=True, sync=f'{escenario_nombre}-lado-a-lado')
+            st.iframe(html_visor(datos), height=650 if compacto else 720)
+
+        if corrida['firma'] != firma:
+            visor(hora_real, 'sistema')
+        else:
+            vista = st.segmented_control("Vista", ['Un mapa', 'Lado a lado'], default='Un mapa', required=True,
+                                         key='vista_visor', label_visibility='collapsed')
+            if vista == 'Un mapa':
+                visor(*control('uno', hora_real, 'sistema'))
+            else:
+                st.caption('Los dos mapas avanzan con la misma hora del reloj y se mueven juntos.')
+                izq, der = st.columns(2, gap='small')
+                with izq:
+                    a = control('izq', hora_real, 'propia')
+                with der:
+                    b = control('der', hora_mejor or hora_real, 'sistema')
+                with izq:
+                    visor(*a, compacto=True)
+                with der:
+                    visor(*b, compacto=True)
 
     with tab_rutas:
         st.markdown('<p class="intro">El sistema reparte a cada sector entre las rutas que conservan margen antes '

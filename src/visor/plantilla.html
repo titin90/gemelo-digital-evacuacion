@@ -84,6 +84,23 @@
   .etq-sector { background:transparent; border:0; box-shadow:none; font-weight:600; font-size:11px; color:#334155;
                 text-shadow:0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
   .etq-sector::before { display:none; }
+
+  /* Modo compacto (dos mapas lado a lado): el panel pasa a ser una barra sobre el mapa */
+  #app.compacto { grid-template-columns:1fr; grid-template-rows:auto 1fr 116px; }
+  #app.compacto #panel { grid-row:1; grid-column:1; border-left:0; border-bottom:1px solid var(--line); padding:9px 12px 8px;
+    display:grid; grid-template-columns:auto 1fr; grid-template-areas:"tit tit" "reloj cifras" "rel cifras"; gap:0 16px; align-items:center; overflow:visible; }
+  #app.compacto #titulo { grid-area:tit; margin:0 0 4px; font-size:12px; color:var(--navy); }
+  #app.compacto .reloj { grid-area:reloj; font-size:26px; }
+  #app.compacto #rel { grid-area:rel; margin:2px 0 0; font-size:11.5px; }
+  #app.compacto .cifras { grid-area:cifras; display:flex; flex-wrap:wrap; gap:3px 6px; font-size:12.5px; }
+  #app.compacto .cifras b { text-align:left; margin-right:10px; }
+  #app.compacto .stack, #app.compacto h2, #app.compacto #momentos, #app.compacto details, #app.compacto .nota { display:none; }
+  #app.compacto #mapa { grid-row:2; }
+  #app.compacto #linea { grid-row:3; }
+  #app.compacto #leyenda b:not(:first-child), #app.compacto #leyenda > div:not(.puntos) { display:none; }
+  #app.compacto #relato { width:calc(100% - 90px); left:calc(50% + 20px); padding:9px 12px; }
+  #app.compacto #relato .tit { font-size:15px; }
+  #app.compacto #relato .txt { font-size:12.5px; }
 </style>
 </head>
 <body>
@@ -159,7 +176,8 @@ const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion:
 const EVENTOS = D.eventos || [];
 
 document.getElementById('titulo').textContent = D.titulo;
-document.getElementById('lbl-riesgo').textContent = `En riesgo (los alcanzó ${amenaza})`;
+document.getElementById('lbl-riesgo').textContent = D.compacto ? 'En riesgo' : `En riesgo (los alcanzó ${amenaza})`;
+if (D.compacto) document.getElementById('app').classList.add('compacto');
 document.getElementById('ley-pp').textContent = `Cada punto: ${D.personas_por_punto || 10} residentes`;
 if (!esFuego) document.getElementById('ley-zona-txt').textContent = `Zona alcanzada por ${amenaza}`;
 if (D.fuego) {
@@ -259,6 +277,37 @@ function limpiarFlujo() {
   ctxFlujo.clearRect(0, 0, el.clientWidth, el.clientHeight);
 }
 map.on('zoomend moveend', () => { proyectar(); refrescarCache(); limpiarFlujo(); dibujarPuntos(true); });
+const ID_VISOR = Math.random().toString(36).slice(2);
+let syncRemoto = false, vistaRemota = false, syncListo = false;
+function enviarSync(msg) {
+  if (!D.sync) return;
+  let frames;
+  try { frames = window.parent.frames; } catch (e) { return; }
+  for (let i = 0; i < frames.length; i++) {
+    try { frames[i].postMessage({ visorSync: D.sync, origen: ID_VISOR, ...msg }, '*'); } catch (e) { /* frame ajeno */ }
+  }
+}
+map.on('moveend', () => {
+  if (vistaRemota) { vistaRemota = false; return; }
+  if (syncListo) { const c = map.getCenter(); enviarSync({ centro: [c.lat, c.lng], zoom: map.getZoom() }); }
+});
+window.addEventListener('message', ev => {
+  const m = ev.data;
+  if (!m || m.visorSync !== D.sync || !D.sync || m.origen === ID_VISOR) return;
+  if (m.reloj !== undefined) {
+    if (rafId !== null) detener();
+    syncRemoto = true;
+    irA(m.reloj - (ah * 60 + am));
+    syncRemoto = false;
+  }
+  if (m.centro) {
+    const c = map.getCenter();
+    if (Math.abs(c.lat - m.centro[0]) > 1e-6 || Math.abs(c.lng - m.centro[1]) > 1e-6 || map.getZoom() !== m.zoom) {
+      vistaRemota = true;
+      map.setView(m.centro, m.zoom, { animate: false });
+    }
+  }
+});
 map.on('zoomstart movestart', () => { const el = document.getElementById('mapa'); ctxPuntos.clearRect(0, 0, el.clientWidth, el.clientHeight); });
 
 // Sectores: contorno neutro con su nombre
@@ -557,7 +606,8 @@ function dibujarGrafico() {
   const t0 = Math.ceil((tMin + ah * 60 + am) / paso) * paso - (ah * 60 + am);
   for (let t = t0; t <= tMax; t += paso) {
     el('line', { x1: x(t), x2: x(t), y1: H - m.b, y2: H - m.b + 3, stroke: '#cbd5e1' });
-    const tx = el('text', { x: x(t), y: H - 3, 'text-anchor': 'middle' }); tx.textContent = hora(t);
+    const xt = x(t), ancla = xt < 16 ? 'start' : xt > W - 16 ? 'end' : 'middle';
+    const tx = el('text', { x: xt, y: H - 3, 'text-anchor': ancla }); tx.textContent = hora(t);
   }
   // momentos clave
   EVENTOS.forEach((e, i) => {
@@ -631,6 +681,7 @@ function irA(t) {
   dibujarPuntos(false);
   moverCursor();
   if (!enPausaRelato) mostrarEvento(eventoVigente(tau));
+  if (syncListo && !syncRemoto) enviarSync({ reloj: ah * 60 + am + tau });
   if (hayFlujo && !REDUCED && totalesEn(tau).calle >= 1) iniciarFlujo(); else { pararFlujo(); limpiarFlujo(); }
 }
 
@@ -694,8 +745,10 @@ actualizarBotones();
 irA(tMin);
 document.getElementById('r-hora').textContent = hora(tMin);
 document.getElementById('r-tit').textContent = 'Así se desarrolla la evacuación';
-document.getElementById('r-txt').textContent = `Cada punto son ${D.personas_por_punto || 10} residentes en el lugar donde viven. Presiona «Ver el relato» para recorrer los momentos clave.`;
+document.getElementById('r-txt').textContent = D.compacto ? 'Presiona «Ver el relato» o «Libre»: el otro mapa avanza a la misma hora.'
+  : `Cada punto son ${D.personas_por_punto || 10} residentes en el lugar donde viven. Presiona «Ver el relato» para recorrer los momentos clave.`;
 tarjeta.className = 'visible ev-alerta';
+syncListo = true;
 </script>
 </body>
 </html>
