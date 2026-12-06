@@ -7,11 +7,12 @@
         "id": "liceo_a35",
         "tipo": "punto",
         "direccion": "noroeste",
-        "area_m2": 14852,
+        "area_m2": 9222,
         "nombre": "Liceo Industrial A-35",
         "osm_way": 802764859,
         "dist_zona_m": 661,
-        "nota": "Propuesta de Claude, por validar. area_m2 = área del predio en OSM: medir el área útil (sin edificios) antes de fijar la capacidad."
+        "nota": "area_m2 = predio OSM (14.852 m²) menos edificios OSM (5.630 m²), contrastado con imagen satelital: los edificios están bien mapeados. Incluye bordes con árboles al oeste; el patio pavimentado es algo menor.",
+        "area_predio_m2": 14852
       },
       "geometry": {
         "type": "Point",
@@ -28,10 +29,11 @@
         "tipo": "punto",
         "direccion": "oeste",
         "area_m2": 6996,
-        "nombre": "Cancha (leisure=pitch)",
+        "nombre": "Cancha de fútbol (oeste)",
         "osm_way": 27188032,
         "dist_zona_m": 1355,
-        "nota": "Propuesta de Claude, por validar. area_m2 = área del predio en OSM: medir el área útil (sin edificios) antes de fijar la capacidad."
+        "nota": "Cancha de tierra despejada (imagen satelital): toda el área es utilizable.",
+        "area_predio_m2": 6996
       },
       "geometry": {
         "type": "Point",
@@ -44,20 +46,21 @@
     {
       "type": "Feature",
       "properties": {
-        "id": "colegio_manneken_pis",
+        "id": "cancha_norte",
         "tipo": "punto",
         "direccion": "norte",
-        "area_m2": 10431,
-        "nombre": "Colegio Manneken Pis",
-        "osm_way": 917803726,
-        "dist_zona_m": 1316,
-        "nota": "Propuesta de Claude, por validar. area_m2 = área del predio en OSM: medir el área útil (sin edificios) antes de fijar la capacidad."
+        "area_m2": 5097,
+        "area_predio_m2": 5097,
+        "nombre": "Cancha de fútbol (norte)",
+        "osm_way": 202499243,
+        "dist_zona_m": 1847,
+        "nota": "Reemplaza al Colegio Manneken Pis, cuyo predio es casi todo arboleda densa (combustible y sin espacio abierto). Cancha de pasto sintético despejada (imagen satelital). Queda ~350 m fuera del área de 1,5 km, pero el grafo llega (nodo a 42 m) por la estrategia de vías completas."
       },
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -71.49886,
-          -33.00828
+          -71.50244,
+          -33.00483
         ]
       }
     }
