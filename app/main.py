@@ -22,6 +22,7 @@ from src.gemelo.adapter import (cargar_gemelo, cargar_catalogo, construir_catalo
                                 agregar_campamentos,
                                 llegada_por_sector,
                                 minutos_desde_alerta)
+from src.simulacion.barrido import barrido
 from src.simulacion.simulador import control_salida, simular
 from src.simulacion.tramos import parse_edge_id
 from src.visor.mapa import COLORES_SECTOR, aluvion_para_visor, datos_visor, html_visor
@@ -263,17 +264,9 @@ def barrido_alerta(grafos, catalogo_sim, cierres, parametros, inicio, fin, paso,
     hora_alerta es esa hora. Si se pasan 'horas' ({sector: datetime | None}),
     se recalcula llegada_fuego_sector para cada hora. Devuelve [(minutos_del_dia, total_en_riesgo)].
     """
-    resultados = []
-    for hora_min in range(_hora_a_min(inicio), _hora_a_min(fin) + 1, paso):
-        p = dict(parametros)
-        p.pop('llegada_fuego_sector', None)
-        hora = _min_a_hora(hora_min)
-        p['hora_alerta'] = hora
-        if horas is not None:
-            p['llegada_fuego_sector'] = minutos_desde_alerta(horas, hora)
-        res = simular(grafos, catalogo_sim, cierres, p, semilla=p.get('semilla', 42))
-        resultados.append((hora_min, sum(res.get('personas_en_riesgo_por_sector', {}).values())))
-    return resultados
+    horas_alerta = [_min_a_hora(m) for m in range(_hora_a_min(inicio), _hora_a_min(fin) + 1, paso)]
+    return barrido(grafos, catalogo_sim, cierres, parametros, horas_alerta,
+                   horas_llegada=horas, simular_fn=simular)
 
 
 @st.cache_data(show_spinner=False)

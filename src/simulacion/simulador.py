@@ -10,11 +10,11 @@ from __future__ import annotations
 import heapq
 import math
 import random
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from datetime import datetime
+from itertools import count
 from typing import Optional
-
-import networkx as nx
 
 from src.simulacion.tramos import parse_edge_id, par, tramo_id
 
@@ -277,6 +277,11 @@ class Simulador:
             p = par(edge)
             if p not in self.cierre_min or minutes < self.cierre_min[p]:
                 self.cierre_min[p] = minutes
+        # versiones del bloqueo: cuántos pares ya están bloqueados en t
+        self._horas_cierre = sorted(self.cierre_min.values())
+        self._horas_alcance = sorted(self.alcance_min.values())
+        self._arbol_cache = {}
+        self._adj_invertida_cache = {}
         self._tramos = {}
         for ruta in self.catalogo.get('rutas', []):
             rid = ruta.get('id')
@@ -571,7 +576,7 @@ class Simulador:
         if en_ruta:
             if any(self._alcanzado(e, t) for e in camino):
                 u = parse_edge_id(camino[0])[0]
-                nuevo = self._reruta(grupo, u, t, bloqueado=self._alcanzado)
+                nuevo = self._reruta(grupo, u, t, regla='alcanzado')
                 if nuevo is None:
                     g.at_risk += personas
                     return None
@@ -591,16 +596,91 @@ class Simulador:
         self._seq += 1
         return pkg
 
-    def _reruta(self, grupo, u, t, bloqueado=None):
+    # ---- árbol inverso de caminos más cortos hacia los destinos ----
+    def _adj_invertida(self, modo):
+        """Predecesores con el mínimo de time por par (u, v), cacheado por modo.
+
+        Devuelve {v: [(u, w, par), ...]} donde par = frozenset((str(u), str(v))).
+        """
+        adj = self._adj_invertida_cache.get(modo)
+        if adj is not None:
+            return adj
+        grafo = self._grafo_para(modo)
+        multi = grafo.is_multigraph()
+        adj = {}
+        for v in grafo.nodes:
+            preds = grafo.pred.get(v)
+            if not preds:
+                continue
+            lst = []
+            for u, data in preds.items():
+                if multi:
+                    times = [d.get('time', float('inf')) for d in data.values()]
+                    if not times:
+                        continue
+                    w = min(times)
+                else:
+                    w = data.get('time')
+                if w is None:
+                    continue
+                lst.append((u, w, frozenset((str(u), str(v)))))
+            if lst:
+                adj[v] = lst
+        self._adj_invertida_cache[modo] = adj
+        return adj
+
+    def _calcular_arbol(self, modo, destinos, regla, t):
+        """Dijkstra multi-origen inverso desde los destinos.
+
+        Devuelve {'dist': {x: tiempo al destino más cercano}, 'nxt': {x: siguiente nodo}}.
+        """
+        grafo = self._grafo_para(modo)
+        cierre = self.cierre_min if regla == 'cerrado' else self.alcance_min
+        blocked = frozenset(p for p, m in cierre.items() if m <= t)
+        adj = self._adj_invertida(modo)
+        dist = {}
+        nxt = {}
+        heap = []
+        c = count()
+        for d in destinos:
+            if d in grafo:
+                dist[d] = 0.0
+                heapq.heappush(heap, (0.0, next(c), d))
+        while heap:
+            d_val, _, v = heapq.heappop(heap)
+            if d_val > dist.get(v, float('inf')):
+                continue
+            for u, w, pair in adj.get(v, ()):
+                if pair in blocked:
+                    continue
+                nuevo = d_val + w
+                if u not in dist or nuevo < dist[u]:
+                    dist[u] = nuevo
+                    nxt[u] = v
+                    heapq.heappush(heap, (nuevo, next(c), u))
+        return {'dist': dist, 'nxt': nxt}
+
+    def _arbol_destinos(self, modo, destinos, regla, t):
+        """Árbol inverso cacheado por (modo, destinos, regla, versión del bloqueo)."""
+        horas = self._horas_cierre if regla == 'cerrado' else self._horas_alcance
+        version = bisect_right(horas, t)
+        key = (modo, frozenset(destinos), regla, version)
+        arbol = self._arbol_cache.get(key)
+        if arbol is None:
+            arbol = self._calcular_arbol(modo, destinos, regla, t)
+            self._arbol_cache[key] = arbol
+        return arbol
+
+    def _reruta(self, grupo, u, t, regla='cerrado'):
         """Resto de ruta del catálogo desde u, o el camino más rápido en el grafo.
 
-        'bloqueado' decide si un tramo no se puede usar (por defecto: _cerrado).
+        'regla' decide si un tramo no se puede usar: 'cerrado' (preventivo, por defecto)
+        o 'alcanzado' (por el fuego).
         """
-        if bloqueado is None:
-            bloqueado = self._cerrado
         g = self._grupos[grupo]
         modo = g.modo
         sector = g.sector_rutas
+        bloqueado = self._cerrado if regla == 'cerrado' else self._alcanzado
         mejor_total = None
         mejor_resto = None
         for ruta in self.catalogo.get('rutas', []):
@@ -626,28 +706,28 @@ class Simulador:
         destinos = self._destinos.get((sector, modo), set())
         if not destinos:
             return None
-        multi = grafo.is_multigraph()
-
-        def peso(uu, vv, data):
-            if bloqueado(tramo_id(uu, vv, 0), t):
-                return None
-            if multi:
-                return min(d.get('time', float('inf')) for d in data.values())
-            return data.get('time')
-
-        # un solo Dijkstra desde u sirve para todos los destinos
         if u not in grafo:
             return None
-        dist, caminos = nx.single_source_dijkstra(grafo, u, weight=peso)
-        alcanzables = [d for d in destinos if d in dist]
-        if not alcanzables:
+        arbol = self._arbol_destinos(modo, destinos, regla, t)
+        if u not in arbol['dist']:
             return None
-        mejor_destino = min(alcanzables, key=lambda d: dist[d])
-        path = caminos[mejor_destino]
+        path = [u]
+        visto = {u}
+        cur = u
+        while True:
+            nxt = arbol['nxt'].get(cur)
+            if nxt is None:
+                break
+            if nxt in visto:
+                return None
+            path.append(nxt)
+            visto.add(nxt)
+            cur = nxt
         tramos = []
+        multi = grafo.is_multigraph()
         for i in range(len(path) - 1):
             uu, vv = path[i], path[i + 1]
-            if grafo.is_multigraph():
+            if multi:
                 data = grafo.get_edge_data(uu, vv)
                 if isinstance(data, dict) and data:
                     best = min(data.items(), key=lambda kv: kv[1].get('time', float('inf')))
