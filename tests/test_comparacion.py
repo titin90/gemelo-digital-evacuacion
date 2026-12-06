@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import networkx as nx
 
-from src.comparacion.curvas import comparar_escenarios, figuras_lado_a_lado, simular_con_serie
+from src.comparacion.curvas import comparar_escenarios, figuras_lado_a_lado, simular_con_serie, comparacion_por_hora
 from src.simulacion.simulador import simular
 
 
@@ -70,3 +70,47 @@ def test_figuras_con_mismos_ejes():
     fa, fb = figuras_lado_a_lado(comp)
     assert fa.layout.xaxis.range == fb.layout.xaxis.range
     assert tuple(fa.layout.yaxis.range) == (0, 100)
+
+
+def test_comparacion_por_hora_misma_hora_no_simula():
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    comp = comparar_escenarios(grafos, _catalogo(), [], PARAMS, semilla=1)
+    llamadas = []
+
+    def variante(h, r):
+        llamadas.append((h, r))
+        return {}
+
+    res = comparacion_por_hora('18:00', '18:00', comp, variante)
+    assert res is comp
+    assert llamadas == []
+
+
+def test_comparacion_por_hora_otra_hora():
+    comp = {'a': {'x': 1}, 'b': {'y': 2}, 'titulos': ('A', 'B')}
+
+    def variante(h, r):
+        return {'hora': h, 'rutas': r}
+
+    res = comparacion_por_hora('18:20', '18:00', comp, variante)
+    assert res['a'] == {'hora': '18:20', 'rutas': 'propia'}
+    assert res['b'] == {'hora': '18:20', 'rutas': 'sistema'}
+    assert res['titulos'] == comp['titulos']
+
+
+def test_comparacion_por_hora_con_simulacion_real():
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    comp = comparar_escenarios(grafos, _catalogo(), [], PARAMS, semilla=1)
+
+    def variante(h, r):
+        return simular_con_serie(grafos, _catalogo(), [],
+                                 {**PARAMS, 'hora_alerta': h,
+                                  'pct_obedece': 0.0 if r == 'propia' else 1.0},
+                                 semilla=1)
+
+    res = comparacion_por_hora('18:10', '18:00', comp, variante)
+    fa, fb = figuras_lado_a_lado(res)
+    assert fa is not None and fb is not None
+    total_a = sum(res['a']['balance_por_sector'].values())
+    total_b = sum(res['b']['balance_por_sector'].values())
+    assert total_a == total_b

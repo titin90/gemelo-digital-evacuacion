@@ -28,6 +28,7 @@ from src.visor.mapa import COLORES_SECTOR, aluvion_para_visor, aplicar_ventana, 
 from src.visor.registro import simular_registrado
 from src.visor.rutas import datos_rutas, html_rutas
 from src.comparacion import comparar_escenarios, figuras_lado_a_lado
+from src.comparacion.curvas import comparacion_por_hora
 from src.sae import mensajes_por_sector
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -186,7 +187,7 @@ def _estilo(fig, altura):
     return fig
 
 
-def grafico_comparacion(barrido_a, barrido_b, escenario, total, pct_obedece):
+def grafico_comparacion(barrido_a, barrido_b, escenario, total, pct_obedece, hora_marcada=None):
     """% en riesgo por hora de alerta: cada uno por la más rápida contra las rutas del sistema."""
     inicio, fin = _hora_a_min(escenario.inicio), _hora_a_min(escenario.fin)
     fig = go.Figure()
@@ -199,6 +200,8 @@ def grafico_comparacion(barrido_a, barrido_b, escenario, total, pct_obedece):
             hovertemplate=f'{nombre}<br>Alerta a las %{{customdata[0]}}: <b>%{{y:.0f}} %</b> '
                           '(%{customdata[1]} personas)<extra></extra>'))
     fig.add_vline(x=_hora_a_min(escenario.hora_alerta), line_color=C_MUT, line_width=1, line_dash='dash')
+    if hora_marcada and hora_marcada != escenario.hora_alerta:
+        fig.add_vline(x=_hora_a_min(hora_marcada), line_color='#1d4ed8', line_width=2)
     ticks = list(range(inicio, fin + 1, 10))
     fig.update_xaxes(title='Hora de emisión de la alerta', range=[inicio - 2, fin + 2],
                      tickvals=ticks, ticktext=[_min_a_hora(t) for t in ticks])
@@ -620,6 +623,28 @@ def main():
     conclusion(resultado, comparacion, barrido, corrida.get('barrido_a'), escenario, gemelo)
     nombre_ruta, rutas = nombres_de_rutas(gemelo, catalogo)
 
+    hora_real = escenario.hora_alerta
+    hora_mejor = _min_a_hora(min(barrido, key=lambda x: (x[1], x[0]))[0]) if barrido else None
+    opciones = sorted({hora_real, *(_min_a_hora(h) for h, _ in (barrido or []))}, key=_hora_a_min)
+
+    def etiqueta_hora(h):
+        marcas = [info['etiqueta_alerta'].lower()] if h == hora_real else []
+        if h == hora_mejor:
+            marcas.append('menor riesgo')
+        return f"{h} · {', '.join(marcas)}" if marcas else h
+
+    variantes = st.session_state.setdefault('variantes', {})
+
+    def resultado_de(hora, rutas):
+        if hora == hora_real and rutas == 'sistema':
+            return resultado
+        clave = (corrida['firma'], hora, rutas)
+        if clave not in variantes:
+            with st.spinner(f"Simulando alerta {hora} · {RUTAS_VISOR[rutas].lower()}…"):
+                variantes[clave] = simular_variante(grafos, catalogo_sim, corrida['cierres'],
+                                                    corrida['parametros'], corrida['horas'], hora, rutas)
+        return variantes[clave]
+
     tab_anim, tab_comp, tab_rutas, tab_sae = st.tabs([
         "Evacuación minuto a minuto", "Impacto de las rutas", "Rutas y congestión", "Mensajes SAE"],
         key='pestana', on_change='rerun')
@@ -640,28 +665,6 @@ def main():
                          if contrato_path is not None and contrato_path.exists() else 3.0)
             aluvion_visor = aluvion_para_visor(REPO_ROOT / TRAYECTORIA_CASO[escenario.caso], velocidad,
                                                escenario.amenaza.get('adelantar_minutos', 0))
-
-        hora_real = escenario.hora_alerta
-        hora_mejor = _min_a_hora(min(barrido, key=lambda x: (x[1], x[0]))[0]) if barrido else None
-        opciones = sorted({hora_real, *(_min_a_hora(h) for h, _ in (barrido or []))}, key=_hora_a_min)
-
-        def etiqueta_hora(h):
-            marcas = [info['etiqueta_alerta'].lower()] if h == hora_real else []
-            if h == hora_mejor:
-                marcas.append('menor riesgo')
-            return f"{h} · {', '.join(marcas)}" if marcas else h
-
-        variantes = st.session_state.setdefault('variantes', {})
-
-        def resultado_de(hora, rutas):
-            if hora == hora_real and rutas == 'sistema':
-                return resultado
-            clave = (corrida['firma'], hora, rutas)
-            if clave not in variantes:
-                with st.spinner(f"Simulando alerta {hora} · {RUTAS_VISOR[rutas].lower()}…"):
-                    variantes[clave] = simular_variante(grafos, catalogo_sim, corrida['cierres'],
-                                                        corrida['parametros'], corrida['horas'], hora, rutas)
-            return variantes[clave]
 
         def control(clave, hora_def, rutas_def):
             c1, c2 = st.columns([1, 1.3])
@@ -734,6 +737,10 @@ def main():
         st.markdown('<p class="intro">Mismos supuestos; solo cambia si la población sigue la ruta que asigna el '
                     'sistema o cada uno toma la más rápida por su cuenta. El aporte de las rutas depende de la hora '
                     'de la alerta: cuanto antes se avisa, más gente salva el plan.</p>', unsafe_allow_html=True)
+        hora_imp = st.selectbox("Hora de la alerta", opciones, index=opciones.index(hora_real),
+                                format_func=etiqueta_hora, key=f'{escenario_nombre}_impacto_hora',
+                                help="Elige otra hora para ver el resultado por sector y la evolución "
+                                     "minuto a minuto si la alerta se emitía a esa hora.")
         barrido_a = corrida.get('barrido_a')
         if barrido and barrido_a:
             total_b = _total(resultado)
@@ -746,21 +753,23 @@ def main():
                             f'sistema bajan el riesgo de <b>{pct(ra / total_b)}</b> a <b>{pct(rb / total_b)}</b>: '
                             f'{miles(d_max)} personas menos.</p>', unsafe_allow_html=True)
             st.plotly_chart(grafico_comparacion(barrido_a, barrido, escenario, total_b,
-                                                escenario.comportamiento['pct_obedece']),
+                                                escenario.comportamiento['pct_obedece'],
+                                                hora_marcada=hora_imp),
                             width='stretch', config={'displayModeBar': False})
         if comparacion:
-            st.markdown(f'<p class="intro">Resultado por sector con la alerta de las {escenario.hora_alerta}.</p>',
+            comp_h = comparacion_por_hora(hora_imp, hora_real, comparacion, resultado_de)
+            st.markdown(f'<p class="intro">Resultado por sector con la alerta de las {hora_imp}.</p>',
                         unsafe_allow_html=True)
-            tabla_sectores(resultado, gemelo, comparacion['a'])
-            st.markdown(f'<p class="intro">Evolución minuto a minuto con la alerta de las {escenario.hora_alerta}.</p>',
+            tabla_sectores(comp_h['b'], gemelo, comp_h['a'])
+            st.markdown(f'<p class="intro">Evolución minuto a minuto con la alerta de las {hora_imp}.</p>',
                         unsafe_allow_html=True)
-            fig_a, fig_b = figuras_lado_a_lado(comparacion)
-            total = _total(comparacion['a'])
-            r_a, r_b = _riesgo(comparacion['a']), _riesgo(comparacion['b'])
+            fig_a, fig_b = figuras_lado_a_lado(comp_h)
+            total = _total(comp_h['a'])
+            r_a, r_b = _riesgo(comp_h['a']), _riesgo(comp_h['b'])
             col_a, col_b = st.columns(2)
             for col, fig, titulo, r, detalle, tono in (
-                    (col_a, fig_a, comparacion['titulos'][0], r_a, f"{miles(r_a)} personas", 'riesgo'),
-                    (col_b, fig_b, comparacion['titulos'][1], r_b,
+                    (col_a, fig_a, comp_h['titulos'][0], r_a, f"{miles(r_a)} personas", 'riesgo'),
+                    (col_b, fig_b, comp_h['titulos'][1], r_b,
                      f"{miles(r_b)} personas · {miles(abs(r_a - r_b))} {'menos' if r_b <= r_a else 'más'} que por la más rápida",
                      'bien' if r_b < r_a else 'riesgo')):
                 with col:
