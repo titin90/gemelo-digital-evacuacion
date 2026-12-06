@@ -13,7 +13,7 @@ import pytest
 from shapely.geometry import Polygon, box
 
 import area_grafo
-from build_grafo import filter_by_highway
+from build_grafo import DRIVE_TYPES, WALK_TYPES, filter_by_highway
 from src.gemelo.grafo import BBOX, bbox_zona, definir_destinos, definir_sectores
 
 # Zona sintética en forma de L (no convexa), cerca de El Olivar
@@ -108,3 +108,10 @@ def test_bbox_desde_zona(tmp_path):
     assert sectores[0]['bbox'][1] == pytest.approx(lat_max)  # NE llega al norte de la zona
     destinos = {d['id']: d for d in definir_destinos(bbox)}
     assert destinos['este']['lon'] == pytest.approx(lon_max - 0.0015)
+
+
+def test_a_pie_incluye_avenidas_y_no_autopistas():
+    # sin avenidas, el grafo a pie del cerro se parte en ~100 componentes
+    assert {'primary', 'secondary', 'tertiary'} <= WALK_TYPES
+    assert not {'motorway', 'trunk'} & WALK_TYPES
+    assert {'footway', 'steps', 'path'}.isdisjoint(DRIVE_TYPES)

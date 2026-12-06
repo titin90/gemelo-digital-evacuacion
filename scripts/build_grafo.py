@@ -14,9 +14,11 @@ DRIVE_TYPES = {
     'unclassified', 'residential', 'living_street', 'service', 'track',
     'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link',
 }
+# A pie también por las avenidas (por la vereda); sin autopistas ni troncales.
 WALK_TYPES = {
     'footway', 'path', 'steps', 'pedestrian', 'living_street',
     'residential', 'unclassified', 'service', 'track',
+    'primary', 'secondary', 'tertiary', 'primary_link', 'secondary_link', 'tertiary_link',
 }
 
 

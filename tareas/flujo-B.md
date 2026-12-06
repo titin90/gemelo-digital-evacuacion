@@ -4,7 +4,7 @@
 
 Reemplaza los valores de relleno del gemelo por datos reales. Hoy el grafo usa el bbox de Nominatim, los sectores son 4 cuadrantes con 300 personas fijas, los destinos son 3 puntos inventados de capacidad 1000 y no hay pendiente. Corresponde a los puntos 3, 4 y 7 de `docs/conclusiones-datos.md`.
 
-**Archivos propios:** `src/gemelo/grafo.py`, `src/generador/rutas.py`, `scripts/filter_pbf.py`, `scripts/build_grafo.py`, `scripts/area_grafo.py`, `scripts/dem.py`, `scripts/poblacion_*.py`, `scripts/download_censo.py`, `src/poblacion/`, `insumos/zona_evacuacion.geojson`, `insumos/area_grafo.geojson`, `insumos/destinos.geojson`, `insumos/sectores.geojson`, `data/README.md`. En `src/config/escenario.py` y `scenarios/ejemplo_vina_2024.json`, solo tus zonas (ver el plan).
+**Archivos propios:** `src/gemelo/grafo.py`, `src/generador/rutas.py`, `scripts/filter_pbf.py`, `scripts/build_grafo.py`, `scripts/area_grafo.py`, `scripts/dem.py`, `scripts/poblacion_*.py`, `src/poblacion/`, `insumos/zona_evacuacion.geojson`, `insumos/area_grafo.geojson`, `insumos/destinos.geojson`, `insumos/sectores.geojson`, `data/README.md`. En `src/config/escenario.py` y `scenarios/ejemplo_vina_2024.json`, solo tus zonas (ver el plan).
 
 **Entrega a otros flujos:** `gemelo.json` con el formato de la interfaz I2 (A lo consume); scripts que aceptan `--zona` y `--salida-dir` (C los usa para el aluvión, interfaz I3).
 
@@ -15,7 +15,7 @@ Reemplaza los valores de relleno del gemelo por datos reales. Hoy el grafo usa e
 | B0 | Insumos manuales: zona de evacuación (H1), 3 destinos (H2), probar Censo 2017 (H6) | — | Hecho (H1 y H2: propuesta por validar en el mapa) |
 | B1 | Área del grafo = zona + 1,5 km; filtrado por polígono; grafos por caso | B0 (zona); se programa antes con datos sintéticos | Hecho |
 | B2 | Sectores automáticos por salida del cerro; destinos con capacidad y sumideros | B1, B3 | Pendiente |
-| B3 | Población por manzana o por edificio, repartida en nodos | B1 | Pendiente |
+| B3 | Población por manzana o por edificio, repartida en nodos | B1 | Hecho (Censo 2017) |
 | B4 | Pendiente: DEM, Tobler a pie, factor en autos, escaleras, tiempo por sentido | B1 | Pendiente |
 
 Integra B1 a `main` apenas esté lista: C3 la necesita para generar el grafo del aluvión.
@@ -94,6 +94,15 @@ P3-M1, P3-M2, P3-S2 y P3-S3.
 4. **Gemelo**: la población de cada sector es la suma de sus nodos. Guarda también `data/poblacion_nodos.json`. Si no hay datos de población, queda `POBLACION_SECTOR` con un aviso en la salida del script.
 5. **Escenario**: `poblacion.fuente` toma `censo_2017` o `huellas` según lo que se usó. C4 y A5 dependen de este valor (P8-M2).
 6. **Tests**: asignación con un polígono de 2 nodos en el borde (mitad cada uno), un edificio sin nodos cerca (va al más cercano) y el filtro de 20 m².
+
+### Resultado de B3 (2026-12-06)
+
+- `scripts/poblacion_censo2017.py`: 906 manzanas en el área del grafo (67.798 personas, Viña del Mar y Quilpué). Las huellas de edificios no se implementaron: el censo está disponible (H6). Sin huellas, tampoco el filtro de 20 m².
+- `src/poblacion/asignar.py::asignar_a_nodos`: los nodos que cuentan son los que están a ≤ 15 m de la manzana, de su borde **o adentro** (pasajes interiores). Si no hay ninguno, va al más cercano.
+- `construir_gemelo`: solo cuentan las manzanas cuyo punto interior cae en la zona de evacuación: 143 manzanas, 11.676 personas, repartidas en 398 nodos. Con los cuadrantes actuales: NE 3.174, NW 1.185, SE 2.295, SW 5.022. `gemelo.json` agrega `poblacion` (`fuente`, `archivo`, `unidades`, `total`). Si un sector trae `nodos` (B2), se suman esos.
+- `poblacion.fuente` del escenario ya era `censo_2017`, que es lo que se usa: no cambió.
+- **Corrección de B1:** `WALK_TYPES` no tenía avenidas (`primary`, `secondary`, `tertiary` y sus enlaces). El filtro anterior las colaba por accidente; con `edge_subgraph`, el grafo a pie quedaba en 109 componentes y 5 rutas a pie fallaban. Con las avenidas: 4 componentes (3.640 nodos en el principal), 0 rutas con error y la simulación corre de punta a punta.
+- `scripts/download_censo.py` borrado.
 
 ## B4 · Pendiente
 

@@ -1,15 +1,20 @@
 """Gemelo de la red vial: carga, atributos por tramo/nodo, sectores y destinos."""
 import json
+import sys
 from datetime import date
 from pathlib import Path
 
 import networkx as nx
 import osmnx as ox
-from shapely.geometry import box, shape
+from shapely import wkt
+from shapely.geometry import Point, box, shape
 from shapely.ops import unary_union
+
+from src.poblacion.asignar import asignar_a_nodos, leer_unidades
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ZONA_DEFAULT = REPO_ROOT / 'insumos' / 'zona_evacuacion.geojson'
+POBLACION_ARCHIVO = 'poblacion_2017.geojson'  # scripts/poblacion_censo2017.py
 
 # Respaldo si no hay zona: BBOX Nominatim de El Olivar (lat_min, lat_max, lon_min, lon_max)
 BBOX = (-33.0400006, -33.0200006, -71.5027405, -71.4827405)
@@ -122,18 +127,58 @@ def cargar_grafo(path, modo):
     return preparar_grafo(G, modo)
 
 
+def geometria_zona(path=ZONA_DEFAULT):
+    """Polígono (lon/lat) de la zona de evacuación, o None si el archivo no existe."""
+    if path is None or not Path(path).exists():
+        return None
+    data = json.loads(Path(path).read_text(encoding='utf-8'))
+    feats = data['features'] if data.get('type') == 'FeatureCollection' else [data]
+    return unary_union([shape(f.get('geometry', f)) for f in feats])
+
+
 def bbox_zona(path=ZONA_DEFAULT):
     """(lat_min, lat_max, lon_min, lon_max) de la zona de evacuación.
 
     Si el archivo no existe (o es None), devuelve el BBOX fijo de El Olivar.
     """
-    if path is None or not Path(path).exists():
+    zona = geometria_zona(path)
+    if zona is None:
         return BBOX
-    data = json.loads(Path(path).read_text(encoding='utf-8'))
-    feats = data['features'] if data.get('type') == 'FeatureCollection' else [data]
-    geoms = [shape(f.get('geometry', f)) for f in feats]
-    lon_min, lat_min, lon_max, lat_max = unary_union(geoms).bounds
+    lon_min, lat_min, lon_max, lat_max = zona.bounds
     return (lat_min, lat_max, lon_min, lon_max)
+
+
+def poblacion_nodos(unidades, grafo_pie, zona=None):
+    """{nodo: personas} de las manzanas cuyo punto interior cae en la zona (P3-M2).
+
+    `unidades`: lista de (geometría lon/lat, personas). Sin zona, se usan todas.
+    """
+    if zona is not None:
+        unidades = [(g, p) for g, p in unidades if zona.contains(g.representative_point())]
+    return asignar_a_nodos(unidades, grafo_pie), len(unidades)
+
+
+def poblacion_por_sector(sectores, pob_nodos, grafo):
+    """Suma la población de los nodos de cada sector.
+
+    Si el sector trae `nodos` (B2), se usan esos. Si no, cada nodo va al primer sector
+    cuyo polígono lo contiene, o al de centro más cercano si no cae en ninguno, para
+    que el total se conserve.
+    """
+    totales = {s['id']: 0.0 for s in sectores}
+    con_nodos = {s['id']: set(s['nodos']) for s in sectores if s.get('nodos')}
+    poligonos = [(s['id'], wkt.loads(s['polygon'])) for s in sectores
+                 if s['id'] not in con_nodos and s.get('polygon')]
+    for nodo, personas in pob_nodos.items():
+        sid = next((k for k, ns in con_nodos.items() if nodo in ns), None)
+        if sid is None and poligonos:
+            p = Point(grafo.nodes[nodo]['x'], grafo.nodes[nodo]['y'])
+            sid = next((k for k, poly in poligonos if poly.covers(p)), None)
+            if sid is None:
+                sid = min(sectores, key=lambda s: (s['centro'][0] - p.y) ** 2 + (s['centro'][1] - p.x) ** 2)['id']
+        if sid is not None:
+            totales[sid] += personas
+    return totales
 
 
 def definir_sectores(bbox=BBOX):
@@ -175,12 +220,16 @@ def definir_destinos(bbox=BBOX):
     ]
 
 
-def construir_gemelo(data_dir='data', zona=ZONA_DEFAULT):
+def construir_gemelo(data_dir='data', zona=ZONA_DEFAULT, poblacion=None):
     """Carga ambos grafos, define sectores/destinos y guarda data/gemelo.json.
 
     El bbox de sectores y destinos sale de `zona` (GeoJSON) si existe; si no, del BBOX fijo.
+    La población sale de `poblacion` (por defecto `<data_dir>/poblacion_2017.geojson`):
+    se asigna a los nodos a pie, se guarda en `<data_dir>/poblacion_nodos.json` y cada
+    sector suma sus nodos. Sin ese archivo, cada sector queda con POBLACION_SECTOR.
     """
     data_dir = Path(data_dir)
+    poblacion = Path(poblacion) if poblacion else data_dir / POBLACION_ARCHIVO
     bbox = bbox_zona(zona)
     LAT_MIN, LAT_MAX, LON_MIN, LON_MAX = bbox
     G_autos = cargar_grafo(data_dir / 'grafo_autos.graphml', 'autos')
@@ -188,6 +237,22 @@ def construir_gemelo(data_dir='data', zona=ZONA_DEFAULT):
 
     sectores = definir_sectores(bbox)
     destinos = definir_destinos(bbox)
+
+    if poblacion.exists():
+        fuente = json.loads(poblacion.read_text(encoding='utf-8')).get('fuente', 'censo_2017')
+        pob_nodos, n_unidades = poblacion_nodos(leer_unidades(poblacion), G_pie, geometria_zona(zona))
+        (data_dir / 'poblacion_nodos.json').write_text(
+            json.dumps({str(n): round(p, 3) for n, p in pob_nodos.items()}), encoding='utf-8')
+        por_sector = poblacion_por_sector(sectores, pob_nodos, G_pie)
+        for s in sectores:
+            s['poblacion'] = int(round(por_sector[s['id']]))
+        info_poblacion = {'fuente': fuente, 'archivo': poblacion.name, 'unidades': n_unidades,
+                          'total': int(round(sum(pob_nodos.values())))}
+    else:
+        print(f'AVISO: no existe {poblacion}; cada sector queda con {POBLACION_SECTOR} personas '
+              '(placeholder). Genera la población con scripts/poblacion_censo2017.py.', file=sys.stderr)
+        info_poblacion = {'fuente': 'placeholder', 'archivo': None, 'unidades': 0,
+                          'total': POBLACION_SECTOR * len(sectores)}
 
     def info(G, modo):
         ped = sum(1 for _, _, d in G.edges(data=True) if d.get('pedestrian_only'))
@@ -206,6 +271,7 @@ def construir_gemelo(data_dir='data', zona=ZONA_DEFAULT):
                  'lon_min': LON_MIN, 'lon_max': LON_MAX},
         'sectores': sectores,
         'destinos': destinos,
+        'poblacion': info_poblacion,
         'grafo': {'autos': info(G_autos, 'autos'), 'a_pie': info(G_pie, 'a_pie')},
     }
 
@@ -220,3 +286,5 @@ if __name__ == '__main__':
     print(f'autos: {G_autos.number_of_nodes()} nodos, {G_autos.number_of_edges()} aristas')
     print(f'a pie: {G_pie.number_of_nodes()} nodos, {G_pie.number_of_edges()} aristas')
     print(f'sector/destino: {len(gemelo["sectores"])} sectores, {len(gemelo["destinos"])} destinos')
+    print(f'población ({gemelo["poblacion"]["fuente"]}): '
+          + ', '.join(f'{s["id"]} {s["poblacion"]}' for s in gemelo['sectores']))
