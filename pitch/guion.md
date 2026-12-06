@@ -74,7 +74,7 @@ Y llevarlo a cada región.
 
 ## 2:33–2:40 · Cierre
 
-*Vuelve la imagen de los autos.*
+*Lámina de cierre: logo de Ruteo, sin foto.*
 Somos Ruteo: / prevé y prioriza seguridad.
 *(Silencio.)*
 

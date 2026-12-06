@@ -128,7 +128,7 @@
 
   <!-- 1 · Gancho -->
   <section class="lamina foto" data-notas="(3 segundos en silencio con la foto.) Estos autos no chocaron. / Estaban haciendo fila. // Viña del Mar, 2024. / Todo el cerro intentó salir a la vez, por las mismas calles. / Cuando sonó la alerta, el fuego ya venía por la quebrada. / Y nadie sabía hacia dónde ir.">
-    <div class="sin-foto">Guarda la foto como pitch/foto.jpg</div>
+    <div class="sin-foto">Falta pitch/foto.jpeg</div>
     <div class="velo"></div>
     <div class="lugar">Viña del Mar, 2024</div>
     <div class="credito">Foto: La Tercera</div>
@@ -216,13 +216,9 @@
   </section>
 
   <!-- 8 · Cierre -->
-  <section class="lamina foto" data-notas="(Vuelve la imagen de los autos.) Somos Ruteo: / prevé y prioriza seguridad. (Silencio. No agregar «eso sería».)">
-    <div class="sin-foto">Guarda la foto como pitch/foto.jpg</div>
-    <div class="velo"></div>
-    <div class="marca-cierre">
-      <div class="nombre"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#fff"/><path d="M8 24 L8 17 Q8 14 11 14 L20 14 Q23 14 23 11 L23 9" fill="none" stroke="#1e3a5f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="24" r="2.6" fill="#f59e0b"/><circle cx="23" cy="8.5" r="3.4" fill="#16a34a" stroke="#fff" stroke-width="1.6"/></svg>Ruteo</div>
-      <div class="lema">Prevé y prioriza seguridad</div>
-    </div>
+  <section class="lamina oscura somos" data-notas="Somos Ruteo: / prevé y prioriza seguridad. (Silencio. No agregar «eso sería».)">
+    <div class="nombre"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#fff"/><path d="M8 24 L8 17 Q8 14 11 14 L20 14 Q23 14 23 11 L23 9" fill="none" stroke="#1e3a5f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="24" r="2.6" fill="#f59e0b"/><circle cx="23" cy="8.5" r="3.4" fill="#16a34a" stroke="#fff" stroke-width="1.6"/></svg>Ruteo</div>
+    <p class="sub" style="color:#dbe4f0;font-size:40px">Prevé y prioriza seguridad</p>
   </section>
 
   <!-- Anexos -->
@@ -303,13 +299,13 @@
   const notas = document.getElementById('notas');
   let actual = Math.max(0, Math.min(laminas.length - 1, parseInt(location.hash.slice(1) || '1', 10) - 1));
 
-  // la foto es opcional: si pitch/foto.jpg existe, cubre la portada y el cierre
+  // la foto es opcional: si pitch/foto.jpeg existe, cubre la portada y el cierre
   const img = new Image();
   img.onload = () => document.querySelectorAll('.foto').forEach(el => {
-    el.style.backgroundImage = 'url(foto.jpg)';
+    el.style.backgroundImage = 'url(foto.jpeg)';
     el.querySelector('.sin-foto').remove();
   });
-  img.src = 'foto.jpg';
+  img.src = 'foto.jpeg';
 
   function escalar() {
     const s = Math.min(innerWidth / 1600, innerHeight / 900);
