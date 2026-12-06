@@ -58,6 +58,11 @@ class Escenario:
             "efecto_pendiente": True,
             "vias_solo_peatonales": ["footway", "steps", "pedestrian"],
             "sentidos_transito": True,
+            # P7-S1, P7-S2 (conclusiones-datos, punto 7); efecto_pendiente=False los desactiva
+            "umbral_pendiente_autos": 0.10,
+            "factor_pendiente_autos": 0.5,
+            "velocidad_escaleras_ms": 0.5,
+            "largo_minimo_pendiente_m": 30,  # resolución del DEM: sin pendientes de ruido en tramos cortos
         }
 
     @staticmethod
@@ -74,6 +79,7 @@ class Escenario:
             "autos_por_hogar": 1.5,
             "destinos_activos": [],
             "capacidad_destinos": {},
+            "m2_por_persona_destino": 2,  # P4-S2: capacidad de un destino = área / 2 m²
         }
 
     @staticmethod

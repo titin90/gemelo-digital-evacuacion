@@ -34,5 +34,5 @@ Es el límite principal del modelo (`docs/conclusiones-datos.md`, punto 8, P8-L1
 ## Comando de prueba
 
 ```bash
-uv run --no-project --python 3.12 --with osmnx --with pytest python -m pytest tests -q
+uv run --no-project --python 3.12 --with osmnx --with osmium --with pytest python -m pytest tests -q
 ```
