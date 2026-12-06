@@ -36,7 +36,7 @@ section[data-testid="stSidebar"] .block-container { padding-top: 1.5rem; }
 /* Conclusión y cifras */
 .lectura { font-size: 18px; line-height: 1.5; color: var(--ink); margin: 0 0 16px; max-width: 980px; }
 .lectura b { font-weight: 600; }
-.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 8px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 8px; }
 .kpi { border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; background: #fff; border-top: 3px solid var(--line); }
 .kpi-riesgo { border-top-color: var(--ri); }
 .kpi-bien { border-top-color: var(--ev); }
