@@ -84,5 +84,5 @@ CASO_A_ARCHIVO = {
 ## Comando de prueba
 
 ```bash
-uv run --no-project --python 3.12 --with osmnx --with pytest python -m pytest tests -q
+uv run --no-project --python 3.12 --with osmnx --with osmium --with pytest python -m pytest tests -q
 ```

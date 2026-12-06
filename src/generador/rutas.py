@@ -10,6 +10,7 @@ import osmnx as ox
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src.gemelo.grafo import cargar_grafo, construir_gemelo
+from src.gemelo.sectores import destinos_para_sector
 
 VERSIÓN = '1.0.0'
 FUENTE = 'data/grafo_autos.graphml y data/grafo_a_pie.graphml (osmnx)'
@@ -226,10 +227,15 @@ def _error_ruta(sector, destino, modo, origen_pt, destino_pt, msg):
     }
 
 
-def generar_catalogo(G, sectores, destinos, modo='autos', k_alternativas=1):
-    """Para cada par (sector, destino): 1 principal + alternativas."""
+def generar_catalogo(G, sectores, destinos, modo='autos', k_alternativas=1, n_sumideros=2):
+    """Para cada par (sector, destino): 1 principal + alternativas.
+
+    Destinos de cada sector: todos los físicos y los `n_sumideros` sumideros más cercanos.
+    """
     rutas = []
+    todos = destinos
     for sector in sectores:
+        destinos = destinos_para_sector(sector, todos, n_sumideros)
         origen_pt = (sector['centro'][0], sector['centro'][1])
         try:
             origen = _snap(G, origen_pt[0], origen_pt[1])

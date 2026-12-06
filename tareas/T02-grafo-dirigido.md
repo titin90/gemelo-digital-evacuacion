@@ -76,5 +76,5 @@ Para el sector y el destino de `_ruta_json` usa dicts mínimos: `{'id': 's1'}`, 
 ## Comando de prueba
 
 ```bash
-uv run --no-project --python 3.12 --with osmnx --with pytest python -m pytest tests -q
+uv run --no-project --python 3.12 --with osmnx --with osmium --with pytest python -m pytest tests -q
 ```
