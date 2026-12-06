@@ -18,6 +18,12 @@ header[data-testid="stHeader"] { background: transparent; }
 
 /* Barra lateral */
 section[data-testid="stSidebar"] { border-right: 1px solid var(--line); }
+/* la flecha para cerrar el panel flota en la esquina, junto al logo, sin ocupar una fila propia */
+section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {
+  position: absolute; top: 22px; right: 14px; left: auto; width: auto; height: auto; padding: 0; margin: 0; z-index: 5;
+}
+section[data-testid="stSidebar"] [data-testid="stLogoSpacer"] { display: none; }
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] { padding-top: 22px; }
 section[data-testid="stSidebar"] .block-container { padding-top: 1.5rem; }
 .marca { display: flex; align-items: center; gap: 11px; margin: 0 0 20px; }
 .marca img { width: 38px; height: 38px; flex: none; }
