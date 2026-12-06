@@ -21,6 +21,7 @@ Implementa la convergencia de rutas y hace que la amenaza entre de verdad en la 
 | A3 | Salida antes de la alerta cuando el fuego queda a 1 km | [T07](T07-salida-espontanea.md) | A1, A2 | Pendiente |
 | A4 | Aviso fijo de campamentos junto al riesgo total | [T04](T04-aviso-campamentos.md) | A1 | Pendiente |
 | A5 | Comportamiento por sector y campamentos como subsectores | A5 (abajo) | A4 | Pendiente |
+| A3b *(idea)* | Salida espontánea probabilística: cada persona sale con probabilidad p(d_F), creciente al acercarse el frente del fuego (distancia d_F a su posición), en vez del umbral fijo de 1 km. Solo anotada, sin desarrollar | Por escribir | A3 | Idea |
 | A6 *(opcional)* | Spillback: capacidad de almacenamiento por tramo, entrada condicionada a espacio, espera en el origen y regla anti-bloqueo (estilo MATSim). Se decide con la marca de cola desbordada y la población real | Por escribir | A0, integración I-1 | Opcional |
 
 A0 va primero, en el orden A0a → A0c → A0b: es el núcleo del producto (modelo en [docs/modelo-matematico.md](../docs/modelo-matematico.md)) y A1 usa sus ids de tramo (`src/simulacion/tramos.py`). A6 es una mejora opcional, después de tener el modelo base funcionando. Después, A1 y A2 no comparten archivos y se pueden hacer en cualquier orden.

@@ -22,8 +22,8 @@ Es el límite principal del modelo (`docs/conclusiones-datos.md`, punto 8, P8-L1
 3. En `app/main.py`, escribe `aviso_campamentos(escenario)`:
    - Si `escenario.poblacion.get("campamentos_modelados")` es falso, muestra `st.warning(escenario.poblacion["aviso_campamentos"])`.
    - Si es verdadero, no muestra nada por ahora: deja un comentario `# T13: mostrar personas en riesgo en campamentos`.
-4. Llama a `aviso_campamentos(escenario)` en la pestaña «Reloj de decisión», justo después del caption con el riesgo total, y en la pestaña «Mapa de convergencia», justo después del caption de riesgo por sector. Debe aparecer también cuando todavía no se corrió la simulación.
-5. En `tests/test_comportamiento.py`, agrega `test_aviso_campamentos_por_defecto`: un `Escenario()` tiene `campamentos_modelados` en `False` y un aviso que contiene `"2.175"` y `"4.777"`. Agrega una comprobación igual para el escenario cargado de `ejemplo_vina_2024`.
+4. Llama a `aviso_campamentos(escenario)` en la pestaña «Reloj de decisión», después del bloque `if resultado: … elif …` del caption con el riesgo total, y en la pestaña «Mapa de convergencia», después del bloque `if resultado:` del caption de riesgo por sector. La llamada va **fuera** de esos `if`, al nivel de la pestaña: debe aparecer también cuando todavía no se corrió la simulación.
+5. En `tests/test_comportamiento.py` (sin importar `app/main.py` ni `streamlit`), agrega `test_aviso_campamentos_por_defecto`: un `Escenario()` tiene `campamentos_modelados` en `False` y un aviso que contiene `"2.175"` y `"4.777"`. Agrega una comprobación igual para el escenario cargado de `ejemplo_vina_2024`.
 
 ## Criterios de aceptación
 
