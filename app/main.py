@@ -282,12 +282,16 @@ def grafico_alerta(barrido, escenario, total, etiqueta_alerta):
 
 # ---------- Bloques de la página ----------
 
-def encabezado(info, gemelo, escenario):
+def encabezado(info, gemelo, escenario, campamentos=0):
     datos = ''
     if gemelo:
         puntos = sum(1 for d in gemelo['destinos'] if d.get('tipo') != 'sumidero')
         residentes = sum(s['poblacion'] for s in gemelo['sectores'])
-        for etiqueta, valor in (('Residentes (Censo 2017)', miles(residentes)),
+        etiqueta_pob = 'Residentes (Censo 2017)'
+        if campamentos:
+            residentes += campamentos
+            etiqueta_pob = f'Residentes (censo y {miles(campamentos)} en campamentos)'
+        for etiqueta, valor in ((etiqueta_pob, miles(residentes)),
                                 ('Sectores de evacuación', len(gemelo['sectores'])),
                                 ('Puntos de encuentro', puntos),
                                 (info['etiqueta_alerta'], escenario.hora_alerta)):
@@ -623,7 +627,12 @@ def main():
             for n in notas_datos:
                 st.caption(n)
 
-    encabezado(info, gemelo, escenario)
+    campamentos = 0
+    if datos_campamentos is not None and gemelo is not None:
+        ids = {s['id'] for s in gemelo['sectores']}
+        campamentos = sum(n for sid, n in (datos_campamentos.get('personas_por_sector') or {}).items()
+                          if n > 0 and sid in ids)
+    encabezado(info, gemelo, escenario, campamentos)
 
     firma = json.dumps([escenario_nombre, comportamiento, pct_presentes, adelantar])
     if run and grafos:

@@ -140,7 +140,9 @@ def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titu
                         'hora': f['properties']['hora'][11:16],
                         'geom': shape(f['geometry']).simplify(0.0001).__geo_interface__})
 
-    total = sum(s['poblacion'] for s in gemelo['sectores'])
+    # con campamentos (A5) el resultado trae más personas que los sectores del gemelo
+    total = round(sum((resultado.get('balance_por_sector') or {}).values())) or \
+        sum(s['poblacion'] for s in gemelo['sectores'])
     b = gemelo['bbox']
     return {
         'titulo': titulo, 'alerta': hora_alerta, 'total': total, 'amenaza': amenaza,
