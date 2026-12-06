@@ -688,12 +688,12 @@ def main():
         else:
             st.caption('Los dos mapas avanzan con la misma hora del reloj y se mueven juntos.')
             izq, der = st.columns(2, gap='small')
-            # por defecto: a la izquierda la alerta de menor riesgo con las rutas del sistema,
-            # a la derecha la alerta real con cada uno por su cuenta
+            # por defecto: a la izquierda lo que pasó (alerta real, cada uno por su cuenta),
+            # a la derecha la alerta de menor riesgo con las rutas del sistema
             with izq:
-                a = control('izq', hora_mejor or hora_real, 'sistema')
+                a = control('izq', hora_real, 'propia')
             with der:
-                b = control('der', hora_real, 'propia')
+                b = control('der', hora_mejor or hora_real, 'sistema')
             datos_izq = armar_visor(*a, compacto=True, recortar=False)
             datos_der = armar_visor(*b, compacto=True, recortar=False)
             ini = min(datos_izq['ventana_natural'][0], datos_der['ventana_natural'][0])
