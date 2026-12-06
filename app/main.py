@@ -832,16 +832,28 @@ def main():
 
     with tab_rutas:
         st.markdown('<p class="intro">El sistema reparte a cada sector entre las rutas que conservan margen antes '
-                    'de que la amenaza las corte, y recalcula cada minuto. Mueve el control para ver cómo cambia '
-                    'el plan.</p>', unsafe_allow_html=True)
+                    'de que la amenaza las corte, y recalcula cada minuto. Avanza de un cambio al siguiente para ver '
+                    'qué ruta reasigna y qué calles ya cortó la amenaza.</p>', unsafe_allow_html=True)
         hist = resultado.get('convergencia') or []
         cambios = _cambios_de_plan(hist)
-        t_fin = int(max((h['t'] for h in hist), default=0))
-        # más allá del último cambio el plan ya no se mueve
-        t_max = min(t_fin, int(cambios[-1][0]) + 10) if cambios else t_fin
-        t_min = st.slider("Minutos después de la alerta", 0, max(t_max, 1), 0, step=1) if t_max > 0 else 0
-        if cambios:
-            st.caption("El plan cambia en los minutos " + ", ".join(str(int(t)) for t, _ in cambios) + ".")
+        momentos = [0] + [int(t) for t, _ in cambios if int(t) > 0]
+        clave_paso = f"paso_plan_{corrida['firma']}"
+        i = min(st.session_state.get(clave_paso, 0), len(momentos) - 1)
+
+        def mover(delta):
+            st.session_state[clave_paso] = max(0, min(len(momentos) - 1, i + delta))
+
+        c_ant, c_txt, c_sig = st.columns([1, 3, 1], vertical_alignment='center')
+        c_ant.button("Cambio anterior", icon=":material/chevron_left:", on_click=mover, args=(-1,),
+                     disabled=i == 0, width='stretch', key='plan_ant')
+        c_sig.button("Cambio siguiente", icon=":material/chevron_right:", on_click=mover, args=(1,),
+                     disabled=i == len(momentos) - 1, width='stretch', key='plan_sig')
+        t_min = momentos[i]
+        c_txt.markdown(f'<p style="text-align:center;margin:0"><b style="font-size:20px">'
+                       f'{_min_a_hora(_hora_a_min(escenario.hora_alerta) + t_min)}</b><br>'
+                       f'<span style="color:#64748b;font-size:13px">'
+                       f'{"Plan inicial, al emitir la alerta" if i == 0 else f"Cambio {i} de {len(momentos) - 1} · {t_min} min después de la alerta"}'
+                       f'</span></p>', unsafe_allow_html=True)
         hora_t = _min_a_hora(_hora_a_min(escenario.hora_alerta) + t_min)
         cierre_min = _minutos_cierre(corrida['cierres'], escenario.hora_alerta)
         cortadas = [e for e, m in cierre_min.items() if m <= t_min]
@@ -863,8 +875,8 @@ def main():
                         f'tramos y el sistema reasigna:<ul style="margin:4px 0 0">{"".join(lineas)}</ul></div>',
                         unsafe_allow_html=True)
         else:
-            st.markdown(f'<p class="intro"><b>{hora_t}</b> · {miles(len(cortadas))} tramos cortados por la amenaza. '
-                        'Sin cambios en el plan en este minuto.</p>', unsafe_allow_html=True)
+            st.markdown(f'<p class="intro"><b>{hora_t}</b> · {miles(len(cortadas))} tramos ya cortados por la amenaza. '
+                        'Así reparte el sistema a cada sector al emitir la alerta.</p>', unsafe_allow_html=True)
         st_folium(mapa_area(gemelo, resultado, grafos, t_min, nombre_ruta, cortadas), use_container_width=True,
                   height=500, returned_objects=[], key='mapa_rutas')
         leyenda_rutas()
