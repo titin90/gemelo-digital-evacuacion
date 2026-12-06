@@ -153,7 +153,7 @@ $$n_e(t_{k+1}) = n_e(t_k) + \text{entradas}_{e,k} - y_{e,k} - \text{en riesgo}_{
 
 $$S_e = \frac{L_e \cdot \text{pistas}_e}{\delta_m}$$
 
-con $\delta_m$ los metros de tramo por persona en cola (auto 3,0: 7,5 m por vehículo con 2,5 personas; pie 0,25: 4 personas/m² en 1 m de ancho; ambos a calibrar). Si $\max_t n_e(t) > S_e$, el tramo se reporta como **cola desbordada**: ahí el modelo subestima la congestión.
+con $\delta_m$ los metros de tramo por persona en cola (auto 3,0: 7,5 m por vehículo con 2,5 personas; pie 0,25: 4 personas/m² en 1 m de ancho; ambos a calibrar). Sea $n^{\text{cola}}_e(t)$ la gente **en cola** en el tramo al final del paso: la que ya lo recorrió ($\ell_j < t_k + \Delta$) pero no salió por falta de capacidad. Quien va pasando no cuenta, porque circula a densidad libre. Si $\max_t n^{\text{cola}}_e(t) > S_e$, el tramo se reporta como **cola desbordada**: ahí el modelo subestima la congestión.
 
 ---
 

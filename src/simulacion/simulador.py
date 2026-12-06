@@ -1,19 +1,22 @@
 """Simulación de evacuación por pasos de 1 minuto.
 
-Los grupos se mueven como un flujo continuo por la ruta asignada: cada tramo
-despacha por minuto solo lo que admite su capacidad y el resto hace cola.
-La amenaza entra como cierres de tramos con su hora; los grupos que llegan a
-un tramo cerrado toman la ruta abierta más cercana.
+Los grupos salen en paquetes por la ruta asignada: cada tramo despacha por
+minuto solo lo que admite su capacidad (compartida entre todos los grupos y
+sectores que lo usan) y el resto hace cola. La amenaza entra como cierres de
+tramos con su hora; quien llega a un tramo cerrado reruta.
 """
 from __future__ import annotations
 
+import heapq
 import math
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
 
 import networkx as nx
+
+from src.simulacion.tramos import parse_edge_id, par, tramo_id
 
 DEFAULT_PARAMS = {
     'hora_alerta': '18:37',
@@ -32,6 +35,8 @@ DEFAULT_PARAMS = {
     'umbral_margen': 10,
     'duracion': 180,
     'paso': 1,
+    # metros de tramo por persona en cola; a calibrar (auto: 7,5 m por vehículo / 2,5 personas; pie: 4 personas/m² en 1 m de ancho)
+    'almacenamiento_m_por_persona': {'auto': 3.0, 'pie': 0.25},
 }
 
 # Capacidad estándar por tramo (personas/min) según tipo de vía y modo
@@ -119,12 +124,19 @@ class Grupo:
     tiempo_salida: float
     obedece_ruta: bool
     ruta_id: str = ''
-    people_in_edge: dict = field(default_factory=dict)
-    segments: list = field(default_factory=list)
     at_destino: float = 0.0
     at_risk: float = 0.0
     departed: bool = False
     fin_t: Optional[float] = None
+
+
+@dataclass
+class Paquete:
+    grupo: int          # índice del grupo en la lista de grupos
+    personas: float
+    camino: list        # ids de tramo que faltan, el primero es el tramo actual
+    listo: float        # minuto en que puede salir del tramo actual (entrada + tiempo libre)
+    seq: int            # orden de creación, para desempatar
 
 
 def _normalizar_modo(modo):
@@ -136,20 +148,7 @@ def _normalizar_modo(modo):
     return m
 
 
-def _parse_edge_id(edge_id):
-    if isinstance(edge_id, tuple):
-        return edge_id[0], edge_id[1], edge_id[2] if len(edge_id) > 2 else 0
-    parts = str(edge_id).split('-')
-    if len(parts) == 3:
-        u, v, k = parts
-        try:
-            return int(u), int(v), int(k)
-        except ValueError:
-            try:
-                return u, v, int(k)
-            except ValueError:
-                return u, v, k
-    return parts[0] if parts else None, parts[1] if len(parts) > 1 else None, 0
+_parse_edge_id = parse_edge_id
 
 
 def _edge_data(grafo, edge_id):
@@ -259,6 +258,54 @@ class Simulador:
         self.catalogo = catalogo or {}
         self.parametros = {**DEFAULT_PARAMS, **(parametros or {})}
         self.cierres = self._parse_cierres(cierres or [])
+        self.cierre_min = {}
+        for edge, minutes in self.cierres:
+            p = par(edge)
+            if p not in self.cierre_min or minutes < self.cierre_min[p]:
+                self.cierre_min[p] = minutes
+        self._tramos = {}
+        for ruta in self.catalogo.get('rutas', []):
+            rid = ruta.get('id')
+            if not rid:
+                continue
+            modo = _normalizar_modo(ruta.get('modo'))
+            self._tramos[rid] = _tramos_de(self._grafo_para(modo), ruta)
+        self._T = {}
+        self._C = {}
+        self._destinos = {}
+        for ruta in self.catalogo.get('rutas', []):
+            rid = ruta.get('id')
+            sector = ruta.get('sector')
+            if not rid or sector is None:
+                continue
+            modo = _normalizar_modo(ruta.get('modo'))
+            tramos = self._tramos.get(rid, [])
+            if not tramos:
+                continue
+            v = parse_edge_id(tramos[-1])[1]
+            self._destinos.setdefault((sector, modo), set()).add(v)
+
+    def _cerrado(self, edge, t):
+        """Un tramo está cerrado en t si t >= su cierre (ambos sentidos)."""
+        return t >= self.cierre_min.get(par(edge), float('inf'))
+
+    def _t(self, edge, modo):
+        modo = _normalizar_modo(modo)
+        key = (edge, modo)
+        val = self._T.get(key)
+        if val is None:
+            val = self._tiempo_tramo(edge, modo)
+            self._T[key] = val
+        return val
+
+    def _c(self, edge, modo):
+        modo = _normalizar_modo(modo)
+        key = (edge, modo)
+        val = self._C.get(key)
+        if val is None:
+            val = self._capacidad(edge, modo)
+            self._C[key] = val
+        return val
 
     def _grafo_para(self, modo):
         modo = _normalizar_modo(modo)
@@ -302,17 +349,6 @@ class Simulador:
             return rutas[0]
         # Sin obedecer: la ruta más rápida
         return min(rutas, key=lambda r: _tiempo_libre_ruta(r))
-
-    def _ruta_abierta_mas_cercana(self, sector, modo, cerrados):
-        rutas = self._rutas_para(sector, modo)
-        abiertas = []
-        for r in rutas:
-            tramos = _tramos_de(self._grafo_para(r.get('modo', 'auto')), r)
-            if not any(e in cerrados for e in tramos):
-                abiertas.append(r)
-        if not abiertas:
-            return None
-        return min(abiertas, key=lambda r: _tiempo_libre_ruta(r))
 
     # ---- tramos ----
     def _capacidad(self, edge_id, modo):
@@ -380,32 +416,30 @@ class Simulador:
                 pop_modo = poblacion * frac
                 if pop_modo <= 0:
                     continue
-                for obedece, frac_obedece in ((True, pct_obedece), (False, 1.0 - pct_obedece)):
-                    pop_grupo = pop_modo * frac_obedece
-                    if pop_grupo <= 0:
-                        continue
-                    ruta = self._ruta_asignada(sector_id, modo, obedece)
+                # sale antes de la alerta: un grupo, sin ruta asignada por obedecer
+                pre = pop_modo * pct_antes
+                if pre > 0:
+                    tiempo_salida = -rng.uniform(5, 30)
+                    ruta = self._ruta_asignada(sector_id, modo, False)
                     ruta_id = ruta.get('id', '') if ruta else ''
-                    # sale antes de la alerta
-                    pre = pop_grupo * pct_antes
-                    if pre > 0:
-                        tiempo_salida = -rng.uniform(5, 30)
-                        g = Grupo(sector_id, modo, pre, tiempo_salida, obedece, ruta_id)
-                        self._colocar_pre_alerta(g, rng)
-                        grupos.append(g)
-                    # sale con la alerta: cohortes según la curva de salida
-                    post = pop_grupo * (1.0 - pct_antes - pct_no_sale)
-                    if post > 0:
+                    grupos.append(Grupo(sector_id, modo, pre, tiempo_salida, False, ruta_id))
+                # sale con la alerta: cohortes según la curva de salida
+                al = pop_modo * (1.0 - pct_antes - pct_no_sale)
+                if al > 0:
+                    for obedece, frac_obedece in ((True, pct_obedece), (False, 1.0 - pct_obedece)):
+                        pop_al = al * frac_obedece
+                        if pop_al <= 0:
+                            continue
+                        ruta = self._ruta_asignada(sector_id, modo, obedece)
+                        ruta_id = ruta.get('id', '') if ruta else ''
                         tiempos = _tiempos_salida(rng, p)
                         for tiempo_salida in tiempos:
-                            g = Grupo(sector_id, modo, post / len(tiempos), tiempo_salida,
-                                      obedece, ruta_id)
-                            grupos.append(g)
-                    # no sale
-                    no_sale = pop_grupo * pct_no_sale
-                    if no_sale > 0:
-                        g = Grupo(sector_id, modo, no_sale, float('inf'), obedece, ruta_id)
-                        grupos.append(g)
+                            grupos.append(Grupo(sector_id, modo, pop_al / len(tiempos), tiempo_salida,
+                                                obedece, ruta_id))
+                # no sale: un grupo, sin ruta
+                no_sale = pop_modo * pct_no_sale
+                if no_sale > 0:
+                    grupos.append(Grupo(sector_id, modo, no_sale, float('inf'), False, ''))
         return grupos
 
     def _ruta_de(self, ruta_id):
@@ -414,103 +448,89 @@ class Simulador:
                 return r
         return None
 
-    def _colocar_pre_alerta(self, g, rng):
-        """Coloca al grupo pre-alerta en el tramo donde estaría al llegar la alerta."""
-        ruta = self._ruta_de(g.ruta_id)
-        if ruta is None:
-            return
-        elapsed = -g.tiempo_salida
-        cum = 0.0
-        tramos = _tramos_de(self._grafo_para(ruta.get('modo', 'auto')), ruta)
-        for edge in tramos:
-            t_edge = self._tiempo_tramo(edge, g.modo)
-            if cum + t_edge >= elapsed:
-                g.people_in_edge = {edge: g.tamano}
-                g.segments = [{'tramos': list(tramos), 'route_id': ruta.get('id', '')}]
-                g.departed = True
-                return
-            cum += t_edge
-        # Ya llegó al destino
-        g.at_destino = g.tamano
-        g.departed = True
-        g.people_in_edge = {}
-        g.segments = []
+    # ---- paquetes ----
+    def _entrar(self, grupo, camino, a, personas, t):
+        """R2 y R3: crea un paquete para 'personas' que entran a camino[0].
 
-    # ---- movimiento ----
-    def _mover_grupo(self, g, cerrados, t, dt):
-        if not g.departed:
-            ruta = self._ruta_de(g.ruta_id)
-            if ruta is None:
-                return
-            tramos = _tramos_de(self._grafo_para(ruta.get('modo', 'auto')), ruta)
-            if t >= g.tiempo_salida:
-                if tramos:
-                    g.people_in_edge = {tramos[0]: g.tamano}
-                    g.segments = [{'tramos': list(tramos), 'route_id': ruta.get('id', '')}]
-                    g.departed = True
+        Si algún tramo del camino está cerrado, reruta desde el nodo donde está
+        (el u de camino[0]); si no hay camino abierto, las personas quedan en riesgo.
+        Devuelve el paquete (o None si quedaron en riesgo).
+        """
+        g = self._grupos[grupo]
+        modo = g.modo
+        if any(self._cerrado(e, t) for e in camino):
+            u = parse_edge_id(camino[0])[0]
+            nuevo = self._reruta(grupo, u, t)
+            if nuevo is None:
+                g.at_risk += personas
+                return None
+            camino = nuevo
+        if not camino:
+            g.at_risk += personas
+            return None
+        pkg = Paquete(grupo, personas, camino, listo=a + self._t(camino[0], modo), seq=self._seq)
+        self._seq += 1
+        return pkg
+
+    def _reruta(self, grupo, u, t):
+        """Resto de ruta del catálogo desde u, o el camino más rápido en el grafo."""
+        g = self._grupos[grupo]
+        modo = g.modo
+        sector = g.sector
+        mejor_total = None
+        mejor_resto = None
+        for ruta in self.catalogo.get('rutas', []):
+            if ruta.get('sector') != sector:
+                continue
+            if _normalizar_modo(ruta.get('modo')) != modo:
+                continue
+            tramos = self._tramos.get(ruta.get('id'), [])
+            for i, e in enumerate(tramos):
+                eu, _, _ = parse_edge_id(e)
+                if eu == u:
+                    resto = tramos[i:]
+                    if not any(self._cerrado(e2, t) for e2 in resto):
+                        total = sum(self._t(e2, modo) for e2 in resto)
+                        if mejor_total is None or total < mejor_total:
+                            mejor_total = total
+                            mejor_resto = list(resto)
+                    break
+        if mejor_resto is not None:
+            return mejor_resto
+        # camino más rápido en el grafo del modo, sin tramos cerrados
+        grafo = self._grafo_para(modo)
+        destinos = self._destinos.get((sector, modo), set())
+        if not destinos:
+            return None
+        view = nx.subgraph_view(
+            grafo, filter_edge=lambda uu, vv, *a: not self._cerrado(tramo_id(uu, vv, 0), t))
+        mejor_dist = None
+        mejor_destino = None
+        for destino in destinos:
+            try:
+                dist = nx.shortest_path_length(view, u, destino, weight='time')
+            except (nx.NetworkXNoPath, nx.NodeNotFound):
+                continue
+            if mejor_dist is None or dist < mejor_dist:
+                mejor_dist = dist
+                mejor_destino = destino
+        if mejor_destino is None:
+            return None
+        path = nx.shortest_path(view, u, mejor_destino, weight='time')
+        tramos = []
+        for i in range(len(path) - 1):
+            uu, vv = path[i], path[i + 1]
+            if grafo.is_multigraph():
+                data = grafo.get_edge_data(uu, vv)
+                if isinstance(data, dict) and data:
+                    best = min(data.items(), key=lambda kv: kv[1].get('time', float('inf')))
+                    k = best[0]
                 else:
-                    return
+                    k = 0
             else:
-                return
-
-        # Personas en tramos cerrados quedan en riesgo
-        for edge in list(g.people_in_edge):
-            if edge in cerrados:
-                g.at_risk += g.people_in_edge[edge]
-                g.people_in_edge[edge] = 0.0
-
-        # Recalcular: gente aguas arriba del primer tramo cerrado toma otra ruta
-        nuevos_segmentos = []
-        for seg in g.segments:
-            tramos = seg['tramos']
-            closed_indices = [i for i, e in enumerate(tramos) if e in cerrados]
-            if not closed_indices:
-                nuevos_segmentos.append(seg)
-                continue
-            first_closed = min(closed_indices)
-            upstream = 0.0
-            for i in range(first_closed):
-                upstream += g.people_in_edge.get(tramos[i], 0.0)
-            for i in range(first_closed):
-                g.people_in_edge[tramos[i]] = 0.0
-            if upstream > 0:
-                nueva = self._ruta_abierta_mas_cercana(g.sector, g.modo, cerrados)
-                if nueva is None:
-                    g.at_risk += upstream
-                else:
-                    tramos_new = _tramos_de(self._grafo_para(nueva.get('modo', 'auto')), nueva)
-                    first_new = tramos_new[0] if tramos_new else None
-                    if first_new is not None:
-                        g.people_in_edge[first_new] = g.people_in_edge.get(first_new, 0.0) + upstream
-                        nuevos_segmentos.append({'tramos': list(tramos_new), 'route_id': nueva.get('id', '')})
-            # gente aguas abajo del tramo cerrado sigue por su ruta
-            down_has_people = any(g.people_in_edge.get(tramos[i], 0.0) > 0 for i in range(first_closed + 1, len(tramos)))
-            if down_has_people:
-                nuevos_segmentos.append(seg)
-        g.segments = nuevos_segmentos
-
-        # Despacho por tramo
-        for seg in g.segments:
-            tramos = seg['tramos']
-            if not tramos:
-                continue
-            released = {}
-            for edge in tramos:
-                people = g.people_in_edge.get(edge, 0.0)
-                if people <= 0:
-                    released[edge] = 0.0
-                    continue
-                cap = self._capacidad(edge, g.modo)
-                release = min(cap * dt, people)
-                g.people_in_edge[edge] = people - release
-                released[edge] = release
-            for i in range(len(tramos) - 1):
-                g.people_in_edge[tramos[i + 1]] = g.people_in_edge.get(tramos[i + 1], 0.0) + released[tramos[i]]
-            g.at_destino += released[tramos[-1]]
-
-        # Marca fin cuando el grupo ya no tiene gente en el grafo
-        if g.at_destino + g.at_risk >= g.tamano - 1e-6 and g.fin_t is None:
-            g.fin_t = t
+                k = 0
+            tramos.append(tramo_id(uu, vv, k))
+        return tramos
 
     def simular(self, semilla=None):
         p = self.parametros
@@ -518,21 +538,97 @@ class Simulador:
         duracion = p['duracion']
         paso = p['paso']
         grupos = self._inicializar_grupos(rng)
+        fin_tiempos = [g.tiempo_salida for g in grupos if math.isfinite(g.tiempo_salida)]
+        t0 = min(0.0, math.floor(min(fin_tiempos))) if fin_tiempos else 0.0
+        self._grupos = grupos
+        self._paquetes = []
+        self._seq = 0
         colas_max = {}
         colas_fin = {}
-        t = 0.0
+        max_occ = {}
+        n_fin = {}
+        t = t0
         while t < duracion:
-            cerrados = {edge for edge, closes_at in self.cierres if closes_at <= t}
-            for g in grupos:
-                self._mover_grupo(g, cerrados, t, paso)
-                for edge, people in g.people_in_edge.items():
-                    if people > 0:
-                        colas_max[edge] = max(colas_max.get(edge, 0.0), people)
+            # 1. cierres: quien está en un tramo que se cierra queda en riesgo
+            paquetes = []
+            for pkg in self._paquetes:
+                if self._cerrado(pkg.camino[0], t):
+                    grupos[pkg.grupo].at_risk += pkg.personas
+                else:
+                    paquetes.append(pkg)
+            self._paquetes = paquetes
+            # 2. salidas
+            for i, g in enumerate(grupos):
+                if not g.departed and math.isfinite(g.tiempo_salida) and g.tiempo_salida < t + paso:
+                    g.departed = True
+                    ruta = self._ruta_de(g.ruta_id)
+                    if ruta is None:
+                        g.at_risk += g.tamano
+                    else:
+                        tramos = self._tramos.get(g.ruta_id, [])
+                        new_pkg = self._entrar(i, tramos, max(g.tiempo_salida, t0), g.tamano, t)
+                        if new_pkg is not None:
+                            self._paquetes.append(new_pkg)
+            # 3. presupuesto
+            B = {}
+            for pkg in self._paquetes:
+                e = pkg.camino[0]
+                modo = grupos[pkg.grupo].modo
+                B.setdefault((e, modo), self._c(e, modo) * paso)
+            # 4. movimiento
+            heap = [(pkg.listo, pkg.seq, pkg) for pkg in self._paquetes if pkg.listo < t + paso]
+            heapq.heapify(heap)
+            restantes = [pkg for pkg in self._paquetes if pkg.listo >= t + paso]
+            while heap:
+                listo, seq, pkg = heapq.heappop(heap)
+                g = grupos[pkg.grupo]
+                modo = g.modo
+                e = pkg.camino[0]
+                b = B.get((e, modo))
+                if b is None:
+                    b = self._c(e, modo) * paso
+                    B[(e, modo)] = b
+                if b <= 0:
+                    restantes.append(pkg)
+                    continue
+                q = min(pkg.personas, b)
+                B[(e, modo)] = b - q
+                if q < pkg.personas:
+                    restantes.append(Paquete(pkg.grupo, pkg.personas - q, pkg.camino, pkg.listo, pkg.seq))
+                x = max(pkg.listo, t)
+                if len(pkg.camino) == 1:
+                    g.at_destino += q
+                    if g.at_destino + g.at_risk >= g.tamano - 1e-6 and g.fin_t is None:
+                        g.fin_t = x
+                else:
+                    new_pkg = self._entrar(pkg.grupo, pkg.camino[1:], x, q, t)
+                    if new_pkg is not None:
+                        if new_pkg.listo < t + paso:
+                            heapq.heappush(heap, (new_pkg.listo, new_pkg.seq, new_pkg))
+                        else:
+                            restantes.append(new_pkg)
+            self._paquetes = restantes
+            # 5. ocupación: colas_por_tramo es la ocupación total; max_occ solo cuenta
+            # la cola (paquetes que ya recorrieron el tramo pero no salieron por falta de capacidad)
+            n = {}
+            max_occ_paso = {}
+            for pkg in self._paquetes:
+                e = pkg.camino[0]
+                modo = grupos[pkg.grupo].modo
+                n[e] = n.get(e, 0.0) + pkg.personas
+                if pkg.listo < t + paso:
+                    key = (e, modo)
+                    max_occ_paso[key] = max_occ_paso.get(key, 0.0) + pkg.personas
+            for e, m in n.items():
+                colas_max[e] = max(colas_max.get(e, 0.0), m)
+            for key, m in max_occ_paso.items():
+                max_occ[key] = max(max_occ.get(key, 0.0), m)
+            n_fin = n
             t += paso
 
         # Marca fin para grupos que ya terminaron
         for g in grupos:
-            if g.fin_t is None and g.at_destino + g.at_risk >= g.tamano - 1e-6 and g.departed:
+            if g.fin_t is None and g.departed and g.at_destino + g.at_risk >= g.tamano - 1e-6:
                 g.fin_t = duracion
 
         # Resultados
@@ -544,22 +640,32 @@ class Simulador:
         for g in grupos:
             en_riesgo[g.sector] = en_riesgo.get(g.sector, 0.0) + g.at_risk
             evacuados[g.sector] = evacuados.get(g.sector, 0.0) + g.at_destino
-            pend = sum(g.people_in_edge.values())
-            if not g.departed and g.tiempo_salida == float('inf'):
+            if not math.isfinite(g.tiempo_salida):
                 no_salieron[g.sector] = no_salieron.get(g.sector, 0.0) + g.tamano
             elif not g.departed:
                 # gente que no salió todavía al final de la simulación
-                pend += g.tamano
-            pendientes[g.sector] = pendientes.get(g.sector, 0.0) + pend
+                pendientes[g.sector] = pendientes.get(g.sector, 0.0) + g.tamano
             if g.fin_t is not None:
                 fin_ts.append(g.fin_t)
+        for pkg in self._paquetes:
+            g = grupos[pkg.grupo]
+            pendientes[g.sector] = pendientes.get(g.sector, 0.0) + pkg.personas
 
+        colas_fin = dict(n_fin)
+
+        no_terminaron = any(g.departed and g.fin_t is None for g in grupos)
+        tiempo_evacuacion = duracion if no_terminaron else (max(fin_ts) if fin_ts else float(duracion))
+
+        desbordes = self._desbordes(max_occ)
+
+        balance = {}
         for g in grupos:
-            for edge, people in g.people_in_edge.items():
-                if people > 0:
-                    colas_fin[edge] = colas_fin.get(edge, 0.0) + people
-
-        tiempo_evacuacion = max(fin_ts) if fin_ts else float(duracion)
+            s = g.sector
+            balance[s] = balance.get(s, 0.0) + g.at_destino + g.at_risk
+        for s, m in pendientes.items():
+            balance[s] = balance.get(s, 0.0) + m
+        for s, m in no_salieron.items():
+            balance[s] = balance.get(s, 0.0) + m
 
         return {
             'personas_en_riesgo_por_sector': en_riesgo,
@@ -569,6 +675,8 @@ class Simulador:
             'tiempo_evacuacion': tiempo_evacuacion,
             'colas_por_tramo': colas_max,
             'colas_finales_por_tramo': colas_fin,
+            'balance_por_sector': balance,
+            'desbordes_por_tramo': desbordes,
             'control_salida': control_salida(p),
             'grupos': [
                 {
@@ -580,6 +688,30 @@ class Simulador:
                 for g in grupos
             ],
         }
+
+    def _desbordes(self, max_occ):
+        """Marca los tramos donde la cola supera el almacenamiento del tramo (F8)."""
+        desbordes = []
+        p = self.parametros
+        almacenamiento = p.get('almacenamiento_m_por_persona', {})
+        for (edge, modo), max_n in max_occ.items():
+            grafo = self._grafo_para(modo)
+            hw, lanes, length = _highway_of(grafo, edge)
+            if modo == 'pie':
+                lanes = 1
+            m_por_persona = almacenamiento.get(modo, 3.0 if modo == 'auto' else 0.25)
+            S = length * lanes / m_por_persona
+            if S <= 0:
+                continue
+            if max_n > S:
+                desbordes.append({
+                    'tramo': edge, 'modo': modo,
+                    'max_personas': round(max_n, 1),
+                    'almacenamiento': round(S, 1),
+                    'razon': round(max_n / S, 2),
+                })
+        desbordes.sort(key=lambda d: -d['razon'])
+        return desbordes
 
 
 def simular(grafo, catalogo, cierres, parametros, semilla=None):

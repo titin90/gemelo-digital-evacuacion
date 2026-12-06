@@ -262,7 +262,8 @@ Las claves actuales se mantienen, con estos cambios de cálculo:
 - Agrega `'desbordes_por_tramo'` (marca «cola desbordada», F8 del modelo): el modelo de cola puntual no limita cuánta gente cabe en un tramo, así que se reporta dónde se excede. Por cada `(edge, modo)` con paquetes:
   - almacenamiento `S = largo × pistas / m_por_persona`, con `largo` y `pistas` de `_highway_of` (en `pie`, `pistas = 1`) y `m_por_persona = p['almacenamiento_m_por_persona'][modo]`;
   - nuevo parámetro en `DEFAULT_PARAMS`: `'almacenamiento_m_por_persona': {'auto': 3.0, 'pie': 0.25}` con el comentario `# metros de tramo por persona en cola; a calibrar (auto: 7,5 m por vehículo / 2,5 personas; pie: 4 personas/m² en 1 m de ancho)`;
-  - si `max_t n[e] > S`, agrega `{'tramo': edge, 'modo': modo, 'max_personas': round(max n, 1), 'almacenamiento': round(S, 1), 'razon': round(max n / S, 2)}`. La lista va ordenada por `razon` descendente. Un tramo con `S = 0` (largo 0) no se reporta.
+  - la cola de un tramo es la gente de los paquetes con `listo < t + paso` que siguen en él al final del paso 4 (ya lo recorrieron pero no salieron por falta de capacidad); quien va pasando no cuenta;
+  - si la cola máxima supera `S`, agrega `{'tramo': edge, 'modo': modo, 'max_personas': round(max n, 1), 'almacenamiento': round(S, 1), 'razon': round(max n / S, 2)}`. La lista va ordenada por `razon` descendente. Un tramo con `S = 0` (largo 0) no se reporta.
   - Para esto, lleva el máximo de ocupación **por `(edge, modo)`**, aparte de `colas_por_tramo`.
 
 ## Tests (A0c, en `tests/test_flujo.py`)
@@ -289,12 +290,13 @@ P = {'proporcion_auto_pie': 1.0, 'pct_obedece': 1.0, 'pct_sale_antes': 0.0, 'pct
 10. **Salida antes de la alerta.** El test 2 con `capacidad=1000`, `pct_sale_antes=1.0` y cierre de `o-d-0` en el minuto 0: todos salen entre −30 y −5 y llegan antes del cierre: 100 evacuadas, 0 en riesgo.
 11. **Balance.** Con `_grafo_pequeno`, `_catalogo_pequeno` y `_parametros` de `tests/test_simulacion.py`, el cierre `{'edge': 'sector-destino-0', 'closes_at': 15}` y `pct_no_sale=0.1`: para cada sector, `balance_por_sector == pytest.approx(100)`.
 12. **Obediencia solo con la alerta.** `_grafo_pequeno` y `_catalogo_pequeno`, sin cierres, con `proporcion_auto_pie=1.0`, `pct_sale_antes=0.2`, `pct_no_sale=0.1`, `pct_obedece=0.5`: en `resultado['grupos']`, la suma de `tamano` con `obedece_ruta` es **35** (= 0,5 × 70; antes era 50); los grupos con `tiempo_salida < 0` suman 20 y ninguno obedece; los de `tiempo_salida` infinito suman 10 y ninguno obedece.
-13. **Cola desbordada.** El test 2 con `length=100` y `lanes=1` en el tramo: `S = 100 × 1 / 3 = 33,3`; al inicio hay 100 personas en el tramo, así que `desbordes_por_tramo` tiene una entrada con `tramo == 'o-d-0'`, `max_personas == 100` y `razon == pytest.approx(3.0, abs=0.01)`. Con `capacidad=1000` y 10 personas, la lista está vacía.
+13. **Cola desbordada.** El test 2 con `length=100` y `lanes=1` en el tramo: `S = 100 × 1 / 3 = 33,3`; en el paso 2 salen 10 y quedan 90 en cola, así que `desbordes_por_tramo` tiene una entrada con `tramo == 'o-d-0'`, `max_personas == 90` y `razon == pytest.approx(2.7, abs=0.01)`. Con `capacidad=1000` y 10 personas, la lista está vacía.
+14. **Varios tramos cortos en un paso.** 5 tramos en serie `o→a→b→c→d→f`, cada uno con `time=6` (0,1 min) y `capacidad=1000`; 10 personas. Llegan en 5 × 0,1 = 0,5: `tiempo_evacuacion == pytest.approx(0.5, abs=0.01)`. Verifica que el presupuesto de capacidad exista también para los tramos a los que se entra dentro del mismo paso.
 
 ## Criterios de aceptación (A0c)
 
 - [ ] Los 17 tests existentes pasan sin modificarlos.
-- [ ] Los 13 tests de `tests/test_flujo.py` pasan.
+- [ ] Los 14 tests de `tests/test_flujo.py` pasan.
 - [ ] `grep -nE "people_in_edge|_mover_grupo|_colocar_pre_alerta|_ruta_abierta_mas_cercana|in cerrados" src/simulacion/simulador.py` no devuelve nada.
 - [ ] Rendimiento, con los datos reales (lo corre el revisor; `data/` no está en el repo):
   ```bash
