@@ -130,6 +130,16 @@
   .negocio .nuestro h2 { color: #fff; }
   .rival.nuestro .logo { color: #fff; font-size: 44px; font-weight: 700; letter-spacing: -.02em; gap: 14px; }
   .rival.nuestro .logo svg { width: 52px; height: 52px; }
+  .linea { display: grid; grid-template-columns: repeat(8, 1fr); margin-top: 60px; position: relative; }
+  .linea::before { content: ""; position: absolute; left: 0; right: 0; top: 62px; height: 3px; background: var(--line); }
+  .hito { padding-right: 18px; position: relative; }
+  .hito .hora { font-size: 30px; font-weight: 700; color: var(--navy); letter-spacing: -.01em; height: 44px; }
+  .hito .punto { width: 22px; height: 22px; border-radius: 50%; background: #94a3b8; border: 4px solid #fff; margin: 4px 0 18px -2px; position: relative; }
+  .hito p { font-size: 18px; line-height: 1.4; color: #334155; }
+  .hito small { display: block; font-size: 14px; color: var(--mut); margin-top: 8px; }
+  .hito.ruteo .hora { color: var(--green); } .hito.ruteo .punto { background: var(--green); }
+  .hito.real .hora { color: var(--red); } .hito.real .punto { background: var(--red); }
+  .hito.ruteo p, .hito.real p { font-weight: 600; color: var(--ink); }
   .sms { font-family: ui-monospace, Menlo, monospace; background: #0f172a; color: #e2e8f0; border-radius: 8px;
     padding: 8px 12px; font-size: 15px; display: inline-block; margin-top: 8px; }
 
@@ -173,14 +183,14 @@
   </section>
 
   <!-- 3 · Consecuencias -->
-  <section class="lamina centrada" data-notas="138 personas murieron. / 15.500 viviendas siniestradas. // Y la alerta que llegó solo decía: evacúe.">
+  <section class="lamina centrada" data-notas="138 personas murieron. / Más de 5.000 viviendas afectadas. // Y la alerta que llegó solo decía: evacúe.">
     <div class="rotulo">2 y 3 de febrero de 2024</div>
     <h1>Lo que costó</h1>
     <div class="consecuencias">
       <div class="cifra" style="--c:var(--red)"><div class="valor">138</div><div class="que">personas fallecidas</div></div>
-      <div class="cifra" style="--c:var(--navy)"><div class="valor">15.500</div><div class="que">viviendas siniestradas</div></div>
+      <div class="cifra" style="--c:var(--navy)"><div class="valor">&gt;5.000</div><div class="que">viviendas afectadas</div></div>
     </div>
-    <div class="pie">Fallecidos: CLAPES UC · Viviendas: CIGIDEN</div>
+    <div class="pie">Fallecidos: CLAPES UC · Viviendas: MINVU, catastro preliminar de la Región de Valparaíso (2024)</div>
   </section>
 
   <!-- 4 · Dos respuestas -->
@@ -291,6 +301,38 @@
       <div class="rival nuestro"><div class="pais">Qué medimos</div><h2>Personas fuera de riesgo</h2><p>El valor está en el bienestar, no en las ganancias: medimos cuántas personas dejan de estar en riesgo.</p></div>
     </div>
   </section>
+  <section class="lamina anexo" data-notas="Respaldo para «¿cómo saben que la simulación es correcta?». Decir «contrastado», no «calibrado» ni «validado»: los datos de Elejalde et al. son privados y solo sirven como control (la mitad salió antes de 75 min). Lo que sí se contrasta con hechos es la reconstrucción del fuego (10 a 20 min de error). Las cifras son personas en riesgo bajo supuestos declarados, no vidas salvadas.">
+    <div class="rotulo">Anexo · modelo de evacuación</div>
+    <h1>Cómo simulamos a cada vecino, y qué tan sensible es</h1>
+    <div class="rejilla">
+      <div class="item"><b>Calles y escaleras</b><span>Red de autos y peatonal de OpenStreetMap, con escaleras y sentidos de tránsito. Cada calle tiene capacidad según su tipo y pistas; las colas avanzan en pasos de 1&nbsp;minuto.</span></div>
+      <div class="item"><b>Velocidad a pie</b><span>Según la pendiente (función de Tobler, terreno Copernicus de 30&nbsp;m); escaleras a 0,5&nbsp;m/s. 70&nbsp;% a pie y 30&nbsp;% en auto, editable.</span></div>
+      <div class="item"><b>Quién sale y cuándo</b><span>20&nbsp;% sale antes, al ver el fuego a menos de 1&nbsp;km. 75&nbsp;% sale con la alerta en curva en S: 5&nbsp;% a los 15&nbsp;min, 95&nbsp;% a los 50. 5&nbsp;% no sale. 70&nbsp;% sigue la ruta asignada.</span></div>
+      <div class="item"><b>Contrastado, no calibrado</b><span>Control contra Elejalde et al. (unos 580.000 celulares de 2024): la mitad salió antes de 75&nbsp;min, y el modelo lo cumple. Sus curvas no son públicas.</span></div>
+      <div class="item"><b>Sensibilidad</b><span>Con perfiles de comportamiento pesimista, base y optimista, las rutas sacan de riesgo a 527, 436 y 648 personas: el aporte no cambia de signo. El fuego se puede mover ±30&nbsp;min en la app.</span></div>
+      <div class="item"><b>Límites declarados</b><span>El Censo cuenta residentes, no presentes: se usa el peor caso (100&nbsp;%). Mismo comportamiento en todos los sectores. «En riesgo» no significa víctima.</span></div>
+    </div>
+    <div class="pie">Detalle: docs/modelo-matematico.md y docs/conclusiones-datos.md (punto 5) · Elejalde et al., IJDRR 131 (2025).</div>
+  </section>
+
+  <section class="lamina anexo" data-notas="Respaldo para «¿era realista avisar a las 17:40?». La señal existía: GOES ya veía fuego a las 17:30, la torre de vigilancia alertó del avance 66&nbsp;minutos antes del SAE y el foco se informó a las 17:39. La demora estuvo en decidir la alerta, no en enviarla. 17:40 es el punto de activación: la hora más tardía que deja al 90&nbsp;% fuera de riesgo con las rutas. Cada minuto de demora sumó unas 143 personas en riesgo.">
+    <div class="rotulo">Anexo · hora de la alerta</div>
+    <h1>¿Era posible avisar a las 17:40?</h1>
+    <p class="sub" style="font-size:24px;margin-top:12px">La señal existía casi una hora antes. La demora estuvo en decidir la alerta, no en enviarla.</p>
+    <div class="linea">
+      <div class="hito"><div class="hora">17:30</div><div class="punto"></div><p>El satélite GOES ya ve fuego en la periferia</p><small>Análisis propio</small></div>
+      <div class="hito"><div class="hora">≈17:31</div><div class="punto"></div><p>Una torre de vigilancia alerta del avance hacia Viña</p><small>Red Noticias: 66&nbsp;min antes del SAE</small></div>
+      <div class="hito"><div class="hora">17:39</div><div class="punto"></div><p>Se informa el foco en Siete Hermanas</p><small>CIPER</small></div>
+      <div class="hito ruteo"><div class="hora">17:40</div><div class="punto"></div><p>Alerta con Ruteo: 5&nbsp;% en riesgo</p><small>Hora más tardía que deja al 90&nbsp;% fuera de riesgo</small></div>
+      <div class="hito"><div class="hora">18:10</div><div class="punto"></div><p>El fuego cruza hacia la Troncal Sur</p><small>La Tercera</small></div>
+      <div class="hito"><div class="hora">18:20</div><div class="punto"></div><p>GOES ve fuego en El Olivar</p><small>Análisis propio</small></div>
+      <div class="hito"><div class="hora">18:32</div><div class="punto"></div><p>CONAF pide la primera alerta</p><small>CIPER</small></div>
+      <div class="hito real"><div class="hora">18:37</div><div class="punto"></div><p>SENAPRED emite la alerta SAE: 75&nbsp;% en riesgo</p><small>CIPER · Emol</small></div>
+    </div>
+    <p class="remate">Cada minuto de demora sumó <em style="color:var(--red)">143 personas en riesgo.</em></p>
+    <div class="pie">CIPER (25 jul 2026) · Red Noticias · La Tercera · Emol · GOES-16 (NOAA) · Simulaciones de Ruteo, alertas cada 5&nbsp;min entre 17:40 y 18:40.</div>
+  </section>
+
   <section class="lamina anexo" data-notas="Lámina de respaldo para preguntas. No se presenta en el pitch.">
     <div class="rotulo">Anexo</div>
     <h1>Fuentes</h1>
