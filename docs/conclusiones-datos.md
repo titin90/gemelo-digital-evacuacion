@@ -105,6 +105,23 @@ Los pasos A, B y D se ejecutaron con estos cambios respecto de lo de arriba:
 
 Contraste con la cronología: GOES confirma fuego en el píxel de El Olivar a las 18:40. El «18:20 en El Olivar» del plan original coincide con el píxel inmediatamente al sur (autopista y Jardín Botánico), cuya huella llega hasta el borde de El Olivar.
 
+### Validación con relatos y prensa (2026-12-06)
+
+Ninguna fuente pública da la hora en que el fuego llegó a El Olivar o Villa Independencia. Se contrastaron los hitos con lugar y hora contra la primera hora en que el modelo (`data/llegada_vina_2024.npz`) alcanza cada calle (`minima_cerca` con radio de una celda):
+
+| Hito reportado | Hora en las fuentes | Modelo | Lectura |
+| --- | --- | --- | --- |
+| Fuego en el píxel de El Olivar (GOES-16) | 18:40 | Camino El Olivar: primero 18:37, mediana 18:49 | Coincide |
+| El fuego alcanza la Troncal Sur ([La Tercera](https://www.latercera.com/la-tercera-domingo/noticia/crisis-del-fuego-la-saga-de-fallas-y-errores-en-los-incendios-de-vina-del-mar-y-quilpue/YOSCAZ3H2ZCMZKXZ2YQOW7CYLU/); [Red Noticias](https://www.rednoticiasvregion.cl/categoria/conexion-directa/arista-megaincendio-torre-alerto-avance-vina-66-minutos-sae): cruzó el estero hacia la Troncal Sur) | 18:10 | Píxel GOES de la autopista y el Jardín Botánico: 18:20 | Compatible: GOES pasa cada 10 min |
+| Fuego cerca de la Vía Las Palmas, «a metros de las viviendas» (La Tercera) | 18:00 | Ruta 64 dentro del mapa: 18:52 | No comparable: la vía es larga y la nota no dice en qué punto |
+| Alerta SAE para El Olivar, Villa Hermosa, Canal Beagle, Villa Dulce y Jardín Botánico ([Emol](https://www.emol.com/noticias/Nacional/2025/02/02/1156018/cronologia-incendio-2-de-febrero.html), La Tercera) | 18:37–18:39 | Fuego en El Olivar desde 18:37 | Coincide con los relatos de vecinos de que no llegó aviso a tiempo ([The Clinic](https://www.theclinic.cl/2025/01/06/las-secuelas-de-los-vecinos-de-el-olivar-y-la-villa-independencia-a-casi-un-ano-del-incendio-que-quemo-sus-hogares-en-vina-del-mar/)) |
+| Alerta SAE para Villa Independencia (Emol) | 19:40 | Frente 19:00 | Coincide con lo que se sabe: la alerta llegó tarde |
+| «La emergencia se desarrolló en menos de 20 minutos» en El Olivar ([informe de daños CIGIDEN](https://www.researchgate.net/publication/378333969_INFORME_DE_DANOS_-_Fase_de_Emergencia_EVENTO_-_Incendios_02_y_03_de_febrero_de_2024_Vina_del_Mar_Region_de_Valparaiso)) | — | El fuego cruza El Olivar entre 18:37 y ~19:00 | Del mismo orden |
+
+**Conclusión.** Las horas del modelo son coherentes con todo lo verificable, con un error de unos 10–20 min. Las isócronas toman la posición más tardía compatible con GOES, lo que sesga hacia lo prudente: promediando, los frentes del norte quedarían 10–20 min después. No es una validación independiente, porque las horas ya vienen de GOES-16: el contraste fuerte solo puede venir de la prensa y de los relatos.
+
+**Pendiente.** Leer los informes técnicos de [WildFireX](https://wildfirex.cl/wp-content/uploads/2024/02/Reporte-incendios-Vina-del-Mar-2024_version-1_14.02.2024_compressed.pdf) y [CIGIDEN](https://cigiden.cl/wp-content/uploads/2026/08/CIGIDEN_2024_IncendiosVinadelMar_v04.pdf) (pueden traer mapas de propagación con horas), la bitácora de SENAPRED o CONAF y el informe de Contraloría N° 760.
+
 ### Entregables
 
 | Archivo | Lo produce | Contenido |
