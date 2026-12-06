@@ -343,3 +343,62 @@ def test_aluvion_en_el_visor(tmp_path):
     assert d['aluvion']['t0'] == 5.0 and d['aluvion']['vel_m_min'] == 180.0
     assert any(e['titulo'] == 'El aluvión baja por la quebrada' and e['t'] == 5.0 for e in d['eventos'])
     assert datos_visor(_gemelo(), grafos, res, CIERRES, {}, '18:00')['aluvion'] is None
+
+
+def _resultado_con_cambios():
+    """Un sector que pasa de r1 a r2 en el minuto 5, con r1 descartada desde ahí."""
+    asig_1 = {'s1|pie': {'r1': 1.0}}
+    asig_2 = {'s1|pie': {'r2': 1.0}}
+    return {
+        'rutas_tramos': {'r1': {'modo': 'pie', 'tramos': ['a-b-0', 'b-c-0']},
+                         'r2': {'modo': 'pie', 'tramos': ['a-b-0']}},
+        'convergencia': [
+            {'t': 0, 'asignacion': asig_1, 'descartadas': [], 'margenes': {'r1': 30}},
+            {'t': 1, 'asignacion': asig_1, 'descartadas': [], 'margenes': {'r1': 25}},
+            {'t': 5, 'asignacion': asig_2, 'descartadas': ['r1'], 'margenes': {'r2': 4},
+             'decision_humana': ['s1|pie']},
+        ],
+        'desbordes_por_tramo': [],
+    }
+
+
+def test_visor_de_rutas_precalcula_todos_los_cambios():
+    from src.visor.rutas import datos_rutas, html_rutas
+
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    d = datos_rutas(_gemelo(), _resultado_con_cambios(), grafos, CIERRES, '18:00', str.upper, 10)
+    assert [p['t'] for p in d['pasos']] == [0, 5]
+    assert [p['hora'] for p in d['pasos']] == ['18:00', '18:05']
+    inicial, cambio = d['pasos']
+    assert inicial['cambios'] == [] and inicial['asignacion'][0]['ruta'] == 'r1'
+    assert cambio['cambios'] == [{'sector': 'Uno', 'clave': 's1|pie', 'modo': 'A pie', 'de': 'R1', 'a': 'R2'}]
+    assert cambio['descartadas'] == ['r1']
+    assert cambio['filas'][0]['estado'] == 'confirmar' and cambio['filas'][0]['margen'] == '4 min'
+    assert set(d['rutas']) == {'r1', 'r2'} and d['rutas']['r1']['nombre'] == 'R1'
+    # el corte de b-c-0 (18:40) cae después del último cambio: no hace falta enviarlo
+    assert d['cortadas'] == []
+    assert '/*__DATOS__*/null' not in html_rutas(d)
+
+
+def test_javascript_valido_rutas():
+    import os
+    import re
+    import shutil
+    import subprocess
+    import tempfile
+
+    from src.visor.rutas import datos_rutas, html_rutas
+
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    html = html_rutas(datos_rutas(_gemelo(), _resultado_con_cambios(), grafos, CIERRES, '18:00', str, 10))
+    m = re.search(r'<script>([\s\S]*?)</script>', html)
+    assert m
+    if shutil.which('node') is None:
+        pytest.skip('node no disponible')
+    with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as f:
+        f.write(m.group(1))
+        path = f.name
+    try:
+        subprocess.run(['node', '--check', path], check=True, capture_output=True)
+    finally:
+        os.unlink(path)

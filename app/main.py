@@ -24,9 +24,9 @@ from src.gemelo.adapter import (cargar_gemelo, cargar_catalogo, construir_catalo
                                 minutos_desde_alerta)
 from src.simulacion.barrido import barrido
 from src.simulacion.simulador import control_salida, simular
-from src.simulacion.tramos import parse_edge_id
 from src.visor.mapa import COLORES_SECTOR, aluvion_para_visor, aplicar_ventana, datos_visor, html_visor
 from src.visor.registro import simular_registrado
+from src.visor.rutas import datos_rutas, html_rutas
 from src.comparacion import comparar_escenarios, figuras_lado_a_lado
 from src.sae import mensajes_por_sector
 
@@ -59,7 +59,6 @@ TRAYECTORIA_CASO = {'aluvion_2026': 'insumos/trayectoria_aluvion.geojson'}
 
 FUENTE = "IBM Plex Sans, system-ui, sans-serif"
 C_NAVY, C_EV, C_CA, C_RI, C_MUT = '#1e3a5f', '#15803d', '#d97706', '#b91c1c', '#64748b'
-MODO_TXT = {'pie': 'A pie', 'auto': 'Auto'}
 
 
 def miles(n):
@@ -96,59 +95,8 @@ def horas_llegada(raster_path, _gemelo, caso, distancia_m):
 
 # ---------- Mapa de rutas (folium) ----------
 
-def _polilinea_ruta(m, G, tramos, color, weight, tooltip, dash_array=None, opacity=None):
-    """Dibuja la ruta sobre los nodos de sus tramos; salta los nodos ausentes."""
-    if G is None:
-        return
-    coords = []
-    for e in tramos:
-        u, v, _ = parse_edge_id(e)
-        for node in (u, v):
-            if node in G.nodes:
-                c = [G.nodes[node]['y'], G.nodes[node]['x']]
-                if not coords or coords[-1] != c:
-                    coords.append(c)
-    if len(coords) < 2:
-        return
-    style = dict(color=color, weight=weight, tooltip=tooltip)
-    if dash_array:
-        style['dash_array'] = dash_array
-    if opacity is not None:
-        style['opacity'] = opacity
-    folium.PolyLine(coords, **style).add_to(m)
-
-
-def _cambios_de_plan(hist):
-    """Minutos en que cambia la asignación, con lo que cambió: [(t, [(clave, antes, ahora)])]."""
-    cambios, previo = [], None
-    for paso in hist:
-        actual = {k: tuple(sorted(v)) for k, v in paso.get('asignacion', {}).items()}
-        if previo is not None and actual != previo:
-            difs = [(k, previo.get(k, ()), actual.get(k, ())) for k in sorted(set(actual) | set(previo))
-                    if actual.get(k) != previo.get(k)]
-            cambios.append((paso['t'], difs))
-        previo = actual
-    return cambios
-
-
-def _minutos_cierre(cierres, hora_alerta):
-    """{edge: minutos desde la alerta en que se corta}."""
-    out = {}
-    for c in cierres:
-        cierra = datetime.fromisoformat(c['closes_at'])
-        hh, mm = map(int, hora_alerta.split(':'))
-        alerta = cierra.replace(hour=hh, minute=mm, second=0, microsecond=0)
-        out[c['edge']] = (cierra - alerta).total_seconds() / 60
-    return out
-
-
-def _paso_convergencia(resultado, t_min):
-    hist = resultado.get('convergencia') or []
-    return min(hist, key=lambda e: abs(e['t'] - t_min)) if hist else None
-
-
-def mapa_area(gemelo, resultado=None, grafos=None, t_min=None, nombre_ruta=None, cortadas=()):
-    """Sectores y destinos; con resultado, además las rutas del plan en t_min y los tramos desbordados."""
+def mapa_area(gemelo):
+    """Sectores y destinos del área."""
     b = gemelo['bbox']
     # centro y zoom fijos: fit_bounds falla si el mapa se dibuja en una pestaña oculta
     m = folium.Map(location=[(b['lat_min'] + b['lat_max']) / 2, (b['lon_min'] + b['lon_max']) / 2],
@@ -164,49 +112,6 @@ def mapa_area(gemelo, resultado=None, grafos=None, t_min=None, nombre_ruta=None,
             tooltip=f"{s['nombre']} · {miles(s['poblacion'])} residentes",
         ).add_to(m)
 
-    if resultado and grafos and t_min is not None:
-        paso = _paso_convergencia(resultado, t_min)
-        rutas_tramos = resultado.get('rutas_tramos', {})
-        if paso:
-            for rid in paso.get('descartadas', []):
-                info = rutas_tramos.get(rid)
-                if info:
-                    _polilinea_ruta(m, grafos.get(info['modo']), info['tramos'], color='#94a3b8', weight=2.5,
-                                    dash_array='6,6', tooltip=f"Descartada: {nombre_ruta(rid)}")
-            # a pie: línea ancha y translúcida; en auto: punteada encima, para ver ambas aunque compartan calles
-            asignacion = sorted(paso.get('asignacion', {}).items(), key=lambda kv: kv[0].endswith('|auto'))
-            for clave, reparto in asignacion:
-                sector, modo = clave.split('|', 1)
-                auto = modo == 'auto'
-                for rid, fraccion in (reparto or {}).items():
-                    info = rutas_tramos.get(rid)
-                    if info:
-                        _polilinea_ruta(m, grafos.get(info['modo']), info['tramos'],
-                                        color=color.get(sector, C_NAVY),
-                                        weight=(2.5 + 2 * fraccion) if auto else (5 + 5 * fraccion),
-                                        opacity=0.95 if auto else 0.45, dash_array='9,7' if auto else None,
-                                        tooltip=f"{sector} · {MODO_TXT.get(modo, modo)} · {nombre_ruta(rid)} · {fraccion:.0%}")
-        dibujadas = set()
-        for edge in cortadas:
-            u, v, _ = parse_edge_id(edge)
-            if (v, u) in dibujadas:
-                continue
-            dibujadas.add((u, v))
-            G = grafos.get('auto') if u in grafos.get('auto', {}) else grafos.get('pie')
-            if G is None or u not in G.nodes or v not in G.nodes:
-                continue
-            folium.PolyLine([[G.nodes[n]['y'], G.nodes[n]['x']] for n in (u, v)], color='#111827', weight=3,
-                            opacity=0.85, dash_array='5,4', tooltip="Calle cortada por la amenaza").add_to(m)
-        for d in resultado.get('desbordes_por_tramo', []):
-            G = grafos.get(d.get('modo'))
-            if G is None or not d.get('tramo'):
-                continue
-            u, v, _ = parse_edge_id(d['tramo'])
-            coords = [[G.nodes[n]['y'], G.nodes[n]['x']] for n in (u, v) if n in G.nodes]
-            if len(coords) == 2:
-                folium.PolyLine(coords, color=C_RI, weight=8, opacity=0.55,
-                                tooltip=f"Cola desbordada: {d['max_personas']:.0f} personas, caben {d['almacenamiento']:.0f}").add_to(m)
-
     for d in gemelo.get('destinos', []):
         sumidero = d.get('tipo') == 'sumidero'
         folium.CircleMarker(
@@ -215,19 +120,6 @@ def mapa_area(gemelo, resultado=None, grafos=None, t_min=None, nombre_ruta=None,
             tooltip=d['nombre'] + ('' if sumidero else f" · capacidad {miles(d.get('capacidad') or 0)}"),
         ).add_to(m)
     return m
-
-
-def leyenda_rutas():
-    st.markdown(
-        '<div class="leyenda">'
-        '<span><i style="background:#2563eb;height:8px;opacity:.45"></i>Ruta a pie (color del sector)</span>'
-        '<span><i style="background:repeating-linear-gradient(90deg,#2563eb 0 9px,transparent 9px 16px);height:3px"></i>Ruta en auto</span>'
-        '<span><i style="background:repeating-linear-gradient(90deg,#94a3b8 0 6px,transparent 6px 10px)"></i>Ruta descartada por falta de margen</span>'
-        '<span><i style="background:repeating-linear-gradient(90deg,#111827 0 5px,transparent 5px 9px)"></i>Calle cortada en ese minuto</span>'
-        f'<span><i style="background:{C_RI};opacity:.6;height:7px"></i>Tramo con cola desbordada</span>'
-        f'<span><i class="punto" style="background:{C_EV}"></i>Punto de encuentro</span>'
-        '<span><i class="punto" style="background:#475569;width:9px;height:9px"></i>Salida del área</span>'
-        '</div>', unsafe_allow_html=True)
 
 
 # ---------- Barrido de horas de alerta ----------
@@ -464,40 +356,6 @@ def nombres_de_rutas(gemelo, catalogo):
             ' (' + r['tipo'].replace('alternativa', 'alternativa ').strip() + ')'
         return destinos.get(r.get('destino'), r.get('destino')) + tipo
     return nombre, rutas
-
-
-def _margen_txt(m):
-    if m is None:
-        return 'Sin cierre en la ruta'
-    if m <= -9999:
-        return 'Cortada'
-    if m < 0:
-        return f'Se corta {abs(m):.0f} min antes'
-    return f'{m:.0f} min'
-
-
-def tabla_plan(paso, gemelo, nombre_ruta, umbral):
-    nombre_sector = {s['id']: s['nombre'] for s in gemelo['sectores']}
-    filas = []
-    for clave, reparto in paso.get('asignacion', {}).items():
-        sector, modo = clave.split('|', 1)
-        sin_margen = clave in paso.get('decision_humana', [])
-        for rid, fraccion in (reparto or {}).items():
-            m = paso.get('margenes', {}).get(rid)
-            filas.append({'Sector': nombre_sector.get(sector, sector), 'Modo': MODO_TXT.get(modo, modo),
-                          'Destino': nombre_ruta(rid), 'Reparto': f'{fraccion:.0%}', 'Margen al cierre': _margen_txt(m),
-                          'Estado': 'Confirmar: bajo el margen mínimo' if sin_margen else 'Con margen'})
-    for clave in paso.get('decision_humana', []):
-        sector, modo = clave.split('|', 1)
-        if not paso.get('asignacion', {}).get(clave):
-            filas.append({'Sector': nombre_sector.get(sector, sector), 'Modo': MODO_TXT.get(modo, modo),
-                          'Destino': '—', 'Reparto': '', 'Margen al cierre': '',
-                          'Estado': 'Decisión humana: refugio o destino alternativo'})
-    orden = list(nombre_sector.values())
-    filas.sort(key=lambda f: (orden.index(f['Sector']) if f['Sector'] in orden else 99, f['Modo'] != 'A pie'))
-    st.dataframe(filas, hide_index=True, width='stretch')
-    st.caption(f"Margen al cierre: minutos entre que pasa el último evacuado y que la amenaza corta la ruta. "
-               f"Mínimo exigido: {umbral} min.")
 
 
 def mensajes_sae(resultado, gemelo, catalogo, rutas):
@@ -857,55 +715,14 @@ def main():
         st.markdown('<p class="intro">El sistema reparte a cada sector entre las rutas que conservan margen antes '
                     'de que la amenaza las corte, y recalcula cada minuto. Avanza de un cambio al siguiente para ver '
                     'qué ruta reasigna y qué calles ya cortó la amenaza.</p>', unsafe_allow_html=True)
-        hist = resultado.get('convergencia') or []
-        cambios = _cambios_de_plan(hist)
-        momentos = [0] + [int(t) for t, _ in cambios if int(t) > 0]
-        clave_paso = f"paso_plan_{corrida['firma']}"
-        i = min(st.session_state.get(clave_paso, 0), len(momentos) - 1)
-
-        def mover(delta):
-            st.session_state[clave_paso] = max(0, min(len(momentos) - 1, i + delta))
-
-        c_ant, c_txt, c_sig = st.columns([1, 3, 1], vertical_alignment='center')
-        c_ant.button("Cambio anterior", icon=":material/chevron_left:", on_click=mover, args=(-1,),
-                     disabled=i == 0, width='stretch', key='plan_ant')
-        c_sig.button("Cambio siguiente", icon=":material/chevron_right:", on_click=mover, args=(1,),
-                     disabled=i == len(momentos) - 1, width='stretch', key='plan_sig')
-        t_min = momentos[i]
-        c_txt.markdown(f'<p style="text-align:center;margin:0"><b style="font-size:20px">'
-                       f'{_min_a_hora(_hora_a_min(escenario.hora_alerta) + t_min)}</b><br>'
-                       f'<span style="color:#64748b;font-size:13px">'
-                       f'{"Plan inicial, al emitir la alerta" if i == 0 else f"Cambio {i} de {len(momentos) - 1} · {t_min} min después de la alerta"}'
-                       f'</span></p>', unsafe_allow_html=True)
-        hora_t = _min_a_hora(_hora_a_min(escenario.hora_alerta) + t_min)
-        cierre_min = _minutos_cierre(corrida['cierres'], escenario.hora_alerta)
-        cortadas = [e for e, m in cierre_min.items() if m <= t_min]
-        cortos = [s['nombre'].split('·')[0].strip() for s in gemelo['sectores']]
-        nombres_sector = {s['id']: (c if cortos.count(c) == 1 else
-                                    f"{c} ({s['nombre'].split('salida por')[-1].strip()})")
-                          for s, c in zip(gemelo['sectores'], cortos)}
-        nombres_sector.update({f"{k}-campamento": f"{v} (campamento)" for k, v in nombres_sector.items()})
-        aqui = next((difs for t, difs in cambios if int(t) == t_min), None)
-        if aqui:
-            lineas = []
-            for clave, antes, ahora in aqui:
-                sector, modo = clave.split('|', 1)
-                de = ', '.join(nombre_ruta(r) for r in antes) or 'sin ruta'
-                a = ', '.join(nombre_ruta(r) for r in ahora) or 'sin ruta: decisión humana'
-                lineas.append(f"<li><b>{nombres_sector.get(sector, sector)} · {MODO_TXT.get(modo, modo).lower()}</b>: "
-                              f"{escape(de)} → {escape(a)}</li>")
-            st.markdown(f'<div class="aviso"><b>{hora_t}</b> · la amenaza ya cortó {miles(len(cortadas))} '
-                        f'tramos y el sistema reasigna:<ul style="margin:4px 0 0">{"".join(lineas)}</ul></div>',
-                        unsafe_allow_html=True)
-        else:
-            st.markdown(f'<p class="intro"><b>{hora_t}</b> · {miles(len(cortadas))} tramos ya cortados por la amenaza. '
-                        'Así reparte el sistema a cada sector al emitir la alerta.</p>', unsafe_allow_html=True)
-        st_folium(mapa_area(gemelo, resultado, grafos, t_min, nombre_ruta, cortadas), use_container_width=True,
-                  height=500, returned_objects=[], key='mapa_rutas')
-        leyenda_rutas()
-        paso = _paso_convergencia(resultado, t_min)
-        if paso:
-            tabla_plan(paso, gemelo, nombre_ruta, escenario.convergencia.get('umbral_margen_min', 10))
+        # todos los pasos van al navegador de una vez: cambiar de paso no vuelve a ejecutar la app
+        html_r = st.session_state.get('visor_rutas')
+        if not html_r or html_r[0] != corrida['firma']:
+            datos_r = datos_rutas(gemelo, resultado, grafos, corrida['cierres'], escenario.hora_alerta, nombre_ruta,
+                                  escenario.convergencia.get('umbral_margen_min', 10), titulo=info['titulo'])
+            html_r = st.session_state['visor_rutas'] = (corrida['firma'], html_rutas(datos_r))
+        with st.container(key='visor-completo-rutas'):
+            st.iframe(html_r[1], height=720)
 
     with tab_sae:
         st.markdown('<p class="intro">Mensaje para el Sistema de Alerta de Emergencia, armado con la ruta a pie '
