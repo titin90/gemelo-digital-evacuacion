@@ -24,6 +24,11 @@ def _min_a_hora(m):
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
+def _n(x):
+    """Entero con punto de miles, como en la app."""
+    return f"{x:,.0f}".replace(',', '.')
+
+
 def riesgo_total(resultado):
     return sum((resultado.get('personas_en_riesgo_por_sector') or {}).values())
 
@@ -42,6 +47,12 @@ def tiempo_a_pct(serie, objetivo):
         if p['pct_evacuado'] >= objetivo - 1e-9:
             return p['t']
     return None
+
+
+def a_salvo_en(serie, t):
+    """Personas en un destino seguro `t` minutos después de la alerta (último paso con t' <= t)."""
+    previos = [p for p in serie or [] if p['t'] <= t]
+    return previos[-1]['evacuados'] if previos else None
 
 
 def exposicion(serie):
@@ -80,8 +91,12 @@ def area_barrido(barrido):
     return sum((h2 - h1) * (r1 + r2) / 2.0 for (h1, r1), (h2, r2) in zip(b, b[1:]))
 
 
-def _kpi(id_, dimension, nombre, valor, unidad, lectura, base=None, sistema=None, mejor='mayor'):
+def _kpi(id_, dimension, nombre, valor, unidad, lectura, base=None, sistema=None, mejor='mayor', unidad_ref=None):
+    """`unidad_ref` es la unidad de `base` y `sistema` cuando no es la del valor (p. ej. % de reducción entre personas)."""
+    if unidad_ref is None:
+        unidad_ref = unidad if unidad != '%' else 'personas'
     return {'id': id_, 'dimension': dimension, 'nombre': nombre, 'valor': valor, 'unidad': unidad,
+            'unidad_ref': unidad_ref,
             'base': base, 'sistema': sistema, 'mejor': mejor, 'lectura': lectura}
 
 
@@ -102,11 +117,11 @@ def kpis_caso(sistema, base, barrido_sistema, barrido_base, hora_alerta, pct_obj
     # --- 1. Impacto: menos personas en riesgo ---
     evitadas = r_base - r_sis
     k.append(_kpi('K1', 'Impacto', 'Personas fuera de riesgo gracias a las rutas', evitadas, 'personas',
-                  f"Con la alerta de las {hora_alerta}, repartir rutas deja {evitadas:,.0f} personas menos en "
+                  f"Con la alerta de las {hora_alerta}, repartir rutas deja {_n(evitadas)} personas menos en "
                   f"riesgo que si cada uno sale por la más rápida.", base=r_base, sistema=r_sis))
     k.append(_kpi('K2', 'Impacto', 'Reducción del riesgo por las rutas', _reduccion(r_base, r_sis), '%',
                   "Fracción del riesgo de la línea base que eliminan las rutas del sistema.",
-                  base=r_base / pob, sistema=r_sis / pob))
+                  base=r_base / pob, sistema=r_sis / pob, unidad_ref='%'))
 
     dominadas = [h for h, r in barrido_sistema if h in dict(barrido_base) and r <= dict(barrido_base)[h] + 0.5]
     n_horas = len([h for h, _ in barrido_sistema if h in dict(barrido_base)])
@@ -119,7 +134,7 @@ def kpis_caso(sistema, base, barrido_sistema, barrido_base, hora_alerta, pct_obj
     k.append(_kpi('K4', 'Impacto', 'Reducción del riesgo acumulado en toda la ventana de alerta',
                   _reduccion(a_base, a_sis), '%',
                   "Área bajo el reloj de decisión: resume todas las horas de alerta en un número.",
-                  base=a_base, sistema=a_sis))
+                  base=a_base, sistema=a_sis, unidad_ref='personas·min'))
 
     # --- 2. Decisión: cuándo alertar ---
     pa_sis = punto_activacion(barrido_sistema, pob, pct_objetivo)
@@ -134,9 +149,15 @@ def kpis_caso(sistema, base, barrido_sistema, barrido_base, hora_alerta, pct_obj
                   base=_min_a_hora(pa_base) if pa_base is not None else None,
                   sistema=_min_a_hora(pa_sis) if pa_sis is not None else None))
     margen = (pa_sis - pa_base) if (pa_sis is not None and pa_base is not None) else None
+    if margen is not None:
+        lectura_k6 = "Cuánto más tarde se puede alertar con las rutas y cumplir la misma meta."
+    elif pa_sis is not None:
+        lectura_k6 = ("Sin rutas ninguna hora de la ventana cumple la meta; con rutas sí: el margen es al menos "
+                      "el que queda hasta el punto de activación.")
+    else:
+        lectura_k6 = "Ni con rutas ni sin ellas se cumple la meta dentro de la ventana."
     k.append(_kpi('K6', 'Decisión', 'Minutos de margen para decidir que ganan las rutas', margen, 'min',
-                  "Cuánto más tarde se puede alertar con las rutas y cumplir la misma meta.",
-                  mejor='mayor'))
+                  lectura_k6, mejor='mayor'))
     if barrido_sistema:
         h_min, r_min = min(barrido_sistema, key=lambda x: (x[1], x[0]))
         r_real = dict(barrido_sistema).get(_hora_a_min(hora_alerta), r_sis)
@@ -144,25 +165,38 @@ def kpis_caso(sistema, base, barrido_sistema, barrido_base, hora_alerta, pct_obj
                       'personas',
                       f"Diferencia entre alertar a las {hora_alerta} y a las {_min_a_hora(h_min)} (la hora de menor "
                       "riesgo de la ventana), ambas con rutas.", base=r_real, sistema=r_min))
+    if barrido_sistema and barrido_base:
+        r_real_base = dict(barrido_base).get(_hora_a_min(hora_alerta), r_base)
+        k.insert(0, _kpi('K0', 'Impacto', 'Reducción del riesgo con el gemelo completo (alerta + rutas)',
+                         _reduccion(r_real_base, r_min), '%',
+                         f"Lo que pasó (alerta a las {hora_alerta}, cada uno por su cuenta: {_n(r_real_base)} "
+                         f"personas en riesgo) frente a lo que propone el gemelo (alerta a las {_min_a_hora(h_min)} "
+                         f"con rutas: {_n(r_min)}).", base=r_real_base, sistema=r_min))
     if hora_deteccion:
         cd = costo_demora(barrido_sistema, hora_deteccion, hora_alerta)
         k.append(_kpi('K8', 'Decisión', 'Costo de cada minuto de demora', cd, 'personas/min',
                       f"Entre la detección ({hora_deteccion}) y la alerta ({hora_alerta}), cada minuto sin "
                       "decidir suma esta cantidad de personas en riesgo.", mejor='menor'))
 
+        r_det = dict(barrido_sistema).get(_hora_a_min(hora_deteccion))
+        r_real_base = dict(barrido_base).get(_hora_a_min(hora_alerta), r_base)
+        if r_det is not None:
+            k.append(_kpi('K8b', 'Decisión', 'Personas fuera de riesgo alertando al detectar, con rutas',
+                          r_real_base - r_det, 'personas',
+                          f"Alertar a las {hora_deteccion} (cuando ya había detección) con las rutas del sistema, "
+                          f"frente a lo que pasó: {_n(r_real_base)} → {_n(r_det)} personas en riesgo.",
+                          base=r_real_base, sistema=r_det))
     # --- 3. Eficiencia de la evacuación ---
-    for pct_, id_ in ((50.0, 'K9'), (obj, 'K10')):
-        t_sis, t_base = tiempo_a_pct(serie_sis, pct_), tiempo_a_pct(serie_base, pct_)
-        ganado = (t_base - t_sis) if (t_sis is not None and t_base is not None) else None
-        k.append(_kpi(id_, 'Eficiencia', f'Minutos ganados para evacuar al {pct_:.0f} %', ganado, 'min',
-                      f"Tiempo desde la alerta hasta que el {pct_:.0f} % llega a un destino seguro "
-                      f"(línea base {t_base if t_base is not None else 'no llega'}, "
-                      f"sistema {t_sis if t_sis is not None else 'no llega'}).",
-                      base=t_base, sistema=t_sis))
+    for t_h, id_ in ((30, 'K9'), (60, 'K10')):
+        s_sis, s_base = a_salvo_en(serie_sis, t_h), a_salvo_en(serie_base, t_h)
+        k.append(_kpi(id_, 'Eficiencia', f'Personas más a salvo a los {t_h} min de la alerta',
+                      (s_sis - s_base) if None not in (s_sis, s_base) else None, 'personas',
+                      f"Personas que ya llegaron a un destino seguro {t_h} min después de la alerta: mide la "
+                      "velocidad de la evacuación, no solo el resultado final.", base=s_base, sistema=s_sis))
     c_sis, c_base = peor_cola(sistema), peor_cola(base)
     k.append(_kpi('K11', 'Eficiencia', 'Reducción de la peor cola en una calle', _reduccion(c_base, c_sis), '%',
                   "Personas acumuladas en el tramo más saturado: menos cola, menos calles colapsadas como en 2024.",
-                  base=c_base, sistema=c_sis))
+                  base=c_base, sistema=c_sis, unidad_ref='personas'))
     d_sis, d_base = len(sistema.get('desbordes_por_tramo') or []), len(base.get('desbordes_por_tramo') or [])
     k.append(_kpi('K12', 'Eficiencia', 'Tramos desbordados evitados', d_base - d_sis, 'tramos',
                   "Calles donde la cola no cabe en la calle (riesgo de autos abandonados que bloquean la vía).",
@@ -170,13 +204,15 @@ def kpis_caso(sistema, base, barrido_sistema, barrido_base, hora_alerta, pct_obj
     e_sis, e_base = exposicion(serie_sis), exposicion(serie_base)
     k.append(_kpi('K13', 'Eficiencia', 'Reducción de la exposición en la calle', _reduccion(e_base, e_sis), '%',
                   "Personas·minuto en tránsito: cuánto rato pasa la gente en la calle mientras avanza la amenaza.",
-                  base=e_base, sistema=e_sis))
+                  base=e_base, sistema=e_sis, unidad_ref='personas·min'))
 
     # --- 4. Operación: que sirva en una sala de crisis ---
     if segundos_corrida is not None:
+        n_sim = len(barrido_sistema) + len(barrido_base)
         k.append(_kpi('K14', 'Operación', 'Tiempo de cómputo del reloj de decisión', segundos_corrida, 's',
-                      f"Barrido completo de horas de alerta (con y sin rutas). La meta de `producto.md` es «pocos "
-                      "segundos» por corrida.", mejor='menor'))
+                      f"Barrido completo con y sin rutas: {n_sim} simulaciones, "
+                      f"{segundos_corrida / max(n_sim, 1):.1f}".replace('.', ',') + " s por simulación en paralelo. La meta de "
+                      "`producto.md` es «pocos segundos» por corrida.", mejor='menor'))
     if n_sectores:
         con_ruta = n_sectores - (sectores_sin_ruta or 0)
         k.append(_kpi('K15', 'Operación', 'Sectores con ruta y margen seguro', con_ruta / n_sectores, '%',
@@ -197,6 +233,46 @@ def kpi_robustez(pares_por_comportamiento):
     lo, hi = min(evitadas.values()), max(evitadas.values())
     return _kpi('K17', 'Robustez', 'Personas fuera de riesgo gracias a las rutas, según comportamiento',
                 [lo, hi], 'personas',
-                "Rango entre los perfiles " + ", ".join(f"{n} {v:,.0f}" for n, v in evitadas.items())
+                "Rango entre los perfiles " + ", ".join(f"{n} {_n(v)}" for n, v in evitadas.items())
                 + ". Si el rango no cruza cero, el aporte no depende de los supuestos de comportamiento.",
                 base=None, sistema=evitadas)
+
+
+def formatear(valor, unidad):
+    """Texto del valor en su unidad, con punto de miles y coma decimal."""
+    if valor is None:
+        return '—'
+    if isinstance(valor, list):
+        return ' a '.join(formatear(x, unidad) for x in valor)
+    if isinstance(valor, dict):
+        return ', '.join(f"{k}: {formatear(x, unidad)}" for k, x in valor.items())
+    if isinstance(valor, str):
+        return valor
+    if unidad == '%':
+        return f"{100 * valor:.0f} %"
+    if unidad in ('s', 'personas/min'):
+        return f"{valor:.1f}".replace('.', ',')
+    return f"{valor:,.0f}".replace(',', '.')
+
+
+def unidad_visible(unidad):
+    """Unidad a mostrar junto al valor: '' para '%' y 'hora' (ya van en el texto)."""
+    return '' if unidad in ('%', 'hora') else unidad
+
+
+def favorable(kpi):
+    """True si el KPI muestra aporte del sistema, False si muestra lo contrario, None si no se puede decir."""
+    valor = kpi['valor']
+    if valor is None or isinstance(valor, str):
+        return None
+    if isinstance(valor, list):
+        if min(valor) > 0:
+            return True
+        if max(valor) < 0:
+            return False
+        return None
+    if kpi['mejor'] == 'menor':
+        return None
+    if kpi['mejor'] == 'mayor':
+        return True if valor > 0 else False if valor < 0 else None
+    return None

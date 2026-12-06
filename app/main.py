@@ -30,6 +30,8 @@ from src.visor.rutas import datos_rutas, html_rutas
 from src.comparacion import comparar_escenarios, figuras_lado_a_lado
 from src.comparacion.curvas import comparacion_por_hora
 from src.sae import mensajes_por_sector
+from src.kpis import kpis_caso
+from src.kpis.indicadores import favorable, formatear, unidad_visible
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ESTILO = Path(__file__).resolve().parent / 'estilo.css'
@@ -43,6 +45,7 @@ CASOS = {
         'lugar': 'El Olivar y Villa Independencia · 2 de febrero de 2024',
         'amenaza': 'el fuego',
         'etiqueta_alerta': 'Alerta real',
+        'deteccion': '18:20',
     },
     'aluvion_2026': {
         'nombre': 'Aluvión en Quebrada Honda (hipotético)',
@@ -385,6 +388,54 @@ def mensajes_sae(resultado, gemelo, catalogo, rutas):
                 unsafe_allow_html=True)
 
 
+def tab_kpis(corrida, escenario, info, gemelo, catalogo):
+    resultado = corrida['resultado']
+    base = (corrida.get('comparacion') or {}).get('a')
+    if base is None or not corrida.get('barrido_a'):
+        st.info("Simula el escenario para calcular los KPIs.")
+        return
+    asignacion, decision = ruta_asignada_por_sector(resultado)
+    sectores = gemelo['sectores']
+    sin_ruta = sum(1 for s in sectores if f"{s['id']}|pie" in decision or s['id'] not in asignacion)
+    mensajes = mensajes_por_sector(gemelo, catalogo, asignacion)
+    largo_sae = {sid: (len(m) if m else 999) for sid, m in mensajes.items()}
+
+    kpis = kpis_caso(resultado, base, corrida['barrido'], corrida['barrido_a'], escenario.hora_alerta,
+                     pct_objetivo=escenario.pct_objetivo,
+                     hora_deteccion=info.get('deteccion'),
+                     segundos_corrida=corrida.get('segundos'),
+                     sectores_sin_ruta=sin_ruta, n_sectores=len(sectores), largo_sae=largo_sae)
+
+    k0 = next((k for k in kpis if k and k['id'] == 'K0'), None)
+    if k0:
+        st.markdown(f'<p class="lectura">{escape(k0["lectura"])}</p>', unsafe_allow_html=True)
+
+    for dimension in ('Impacto', 'Decisión', 'Eficiencia', 'Operación'):
+        filas = [k for k in kpis if k and k['dimension'] == dimension]
+        if not filas:
+            continue
+        st.markdown(f'<p class="paso">{dimension}</p>', unsafe_allow_html=True)
+        tabla = []
+        for k in filas:
+            valor = formatear(k['valor'], k['unidad'])
+            if k['valor'] is not None:
+                valor = f"{valor} {unidad_visible(k['unidad'])}".strip()
+            tabla.append({'KPI': k['id'],
+                          'Indicador': k['nombre'],
+                          'Valor': valor,
+                          'Línea base': formatear(k['base'], k['unidad_ref']),
+                          'Sistema': formatear(k['sistema'], k['unidad_ref']),
+                          '¿Aporta?': {True: 'Sí', False: 'No', None: '—'}[favorable(k)],
+                          'Lectura': k['lectura']})
+        st.dataframe(tabla, hide_index=True, width='stretch')
+
+    st.caption("Línea base: cada persona sale por su ruta más rápida, sin plan. Cifras en personas en riesgo bajo los "
+               "supuestos declarados, no vidas salvadas. La robustez entre perfiles de comportamiento (K17) se calcula "
+               "con scripts/kpis.py.")
+    st.download_button("Descargar KPIs (JSON)", json.dumps(kpis, ensure_ascii=False, indent=2),
+                       file_name=f"kpis_{escenario.caso}.json", mime='application/json')
+
+
 def limitaciones(escenario, corrida):
     items = ["Las cifras son personas en riesgo bajo los supuestos del escenario, no víctimas.",
              "Los valores de partida de los supuestos son una convención del equipo, no datos observados: "
@@ -645,8 +696,8 @@ def main():
                                                     corrida['parametros'], corrida['horas'], hora, rutas)
         return variantes[clave]
 
-    tab_anim, tab_comp, tab_rutas, tab_sae = st.tabs([
-        "Evacuación minuto a minuto", "Impacto de las rutas", "Rutas y congestión", "Mensajes SAE"],
+    tab_anim, tab_comp, tab_rutas, tab_sae, tab_kpi = st.tabs([
+        "Evacuación minuto a minuto", "Impacto de las rutas", "Rutas y congestión", "Mensajes SAE", "KPIs"],
         key='pestana', on_change='rerun')
 
     with tab_anim:
@@ -777,6 +828,11 @@ def main():
                                 unsafe_allow_html=True)
                     fig.update_layout(title=None)
                     st.plotly_chart(_estilo(fig, 320), width='stretch', config={'displayModeBar': False})
+
+    with tab_kpi:
+        st.markdown('<p class="intro">Indicadores que muestran qué aporta el gemelo frente a que cada uno salga por su '
+                    'cuenta, con la línea base al lado de cada uno.</p>', unsafe_allow_html=True)
+        tab_kpis(corrida, escenario, info, gemelo, catalogo)
 
     limitaciones(escenario, corrida)
 
