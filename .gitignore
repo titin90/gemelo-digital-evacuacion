@@ -5,5 +5,6 @@ venv/
 .env
 .DS_Store
 *.egg-info/
-data/cache/
+data/*
+!data/README.md
 .streamlit/
