@@ -1,0 +1,15 @@
+# Dependencias de la app en ejecución (Streamlit Community Cloud las toma de aquí). requirements.txt suma scripts y tests.
+osmnx>=2.0
+networkx>=3.3
+geopandas>=1.0
+shapely>=2.0
+pyproj>=3.6
+numpy
+pandas
+osmium
+rasterio
+folium
+plotly
+streamlit
+streamlit-folium
+requests

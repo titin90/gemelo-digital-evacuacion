@@ -1,0 +1,15 @@
+# Solo lo que usa la app en ejecución (para el hosting). requirements.txt trae además lo de los scripts y tests.
+osmnx>=2.0
+networkx>=3.3
+geopandas>=1.0
+shapely>=2.0
+pyproj>=3.6
+numpy
+pandas
+osmium
+rasterio
+folium
+plotly
+streamlit
+streamlit-folium
+requests

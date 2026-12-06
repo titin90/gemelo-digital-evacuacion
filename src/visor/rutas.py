@@ -8,6 +8,8 @@ from datetime import datetime
 from pathlib import Path
 
 from shapely import wkt
+from shapely.geometry import Point
+from shapely.ops import unary_union
 
 from src.simulacion.tramos import parse_edge_id
 from src.visor.mapa import COLORES_SECTOR
@@ -185,8 +187,15 @@ def datos_rutas(gemelo, resultado, grafos, cierres, hora_alerta, nombre_ruta, um
     destinos = [dict(lat=d['lat'], lon=d['lon'], nombre=d['nombre'], sumidero=d.get('tipo') == 'sumidero',
                      capacidad=d.get('capacidad') or 0) for d in gemelo.get('destinos', [])]
 
-    b = gemelo['bbox']
-    return dict(titulo=titulo, umbral=umbral, bbox=[[b['lat_min'], b['lon_min']], [b['lat_max'], b['lon_max']]],
+    # encuadre en sectores y destinos (donde van las rutas); el bbox del gemelo abarca toda la red vial
+    puntos_rutas = [Point(lon, lat) for r in rutas.values() if r for lat, lon in r['coords']]
+    zona = unary_union([wkt.loads(s['polygon']) for s in gemelo.get('sectores', [])] + puntos_rutas)
+    if zona.is_empty:
+        b = gemelo['bbox']
+        x0, y0, x1, y1 = b['lon_min'], b['lat_min'], b['lon_max'], b['lat_max']
+    else:
+        x0, y0, x1, y1 = zona.buffer(0.002).bounds
+    return dict(titulo=titulo, umbral=umbral, bbox=[[y0, x0], [y1, x1]],
                 sectores=sectores, colores=color, nombres_sector=nombre_sector, destinos=destinos,
                 rutas={k: v for k, v in rutas.items() if v}, pasos=pasos, cortadas=cortadas, desbordes=desbordes)
 

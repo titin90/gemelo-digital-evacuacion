@@ -103,6 +103,14 @@ const el = (tag, attrs = {}, ...hijos) => {
 
 const mapa = L.map('mapa', {zoomControl: true, preferCanvas: true, keyboard: false});
 mapa.fitBounds(D.bbox);
+// en una pestaña oculta el mapa nace sin tamaño y fitBounds queda con el mundo entero: se reencuadra al mostrarse
+let encuadrado = false;
+new ResizeObserver(() => {
+  const el = document.getElementById('mapa');
+  if (!el.clientWidth || !el.clientHeight) return;
+  mapa.invalidateSize();
+  if (!encuadrado) { mapa.fitBounds(D.bbox, {padding: [16, 16]}); encuadrado = true; }
+}).observe(document.getElementById('mapa'));
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
             {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(mapa);
 L.control.scale({imperial: false}).addTo(mapa);

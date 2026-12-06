@@ -15,6 +15,11 @@ from src.simulacion.simulador import simular
 _ESTADO = {}
 
 
+
+def _procesos():
+    """En un contenedor os.cpu_count() ve los núcleos del host, no la cuota: SIMULACION_PROCESOS la fija."""
+    return int(os.environ.get('SIMULACION_PROCESOS') or os.cpu_count() or 1)
+
 def _hora_a_min(hora):
     """'HH:MM' → minutos desde medianoche."""
     hh, mm = str(hora).split(':')
@@ -55,7 +60,7 @@ def barrido(grafos, catalogo, cierres, parametros, horas_alerta, horas_llegada=N
     else:
         try:
             ctx = multiprocessing.get_context('fork')
-            with ProcessPoolExecutor(max_workers=min(len(horas), os.cpu_count() or 1),
+            with ProcessPoolExecutor(max_workers=min(len(horas), _procesos()),
                                      mp_context=ctx) as pool:
                 resultados = list(pool.map(_simular_hora, horas))
         except Exception:

@@ -53,7 +53,6 @@
   #leyenda b { display:block; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--mut); margin:6px 0 3px; }
   #leyenda b:first-child { margin-top:0; }
   #leyenda div { display:flex; align-items:center; gap:7px; margin:2px 0; }
-  #leyenda .puntos { display:grid; grid-template-columns:1fr 1fr; gap:1px 10px; }
   .pt { width:8px; height:8px; border-radius:50%; flex:none; }
   .sw { width:20px; height:10px; flex:none; border-radius:2px; }
   .ln { width:20px; height:0; flex:none; }
@@ -97,12 +96,13 @@
   #app.compacto #titulo { grid-area:tit; margin:0 0 4px; font-size:12px; color:var(--navy); }
   #app.compacto .reloj { grid-area:reloj; font-size:26px; }
   #app.compacto #rel { grid-area:rel; margin:2px 0 0; font-size:11.5px; }
-  #app.compacto .cifras { grid-area:cifras; display:flex; flex-wrap:wrap; gap:3px 6px; font-size:12.5px; }
-  #app.compacto .cifras b { text-align:left; margin-right:10px; }
+  #app.compacto .cifras { grid-area:cifras; display:grid; grid-template-columns:auto auto auto auto; gap:3px 8px;
+    font-size:12.5px; justify-content:start; }
+  #app.compacto .cifras b { text-align:right; margin-right:14px; }
   #app.compacto .stack, #app.compacto h2, #app.compacto #momentos, #app.compacto details, #app.compacto .nota { display:none; }
   #app.compacto #mapa { grid-row:2; }
   #app.compacto #linea { grid-row:3; }
-  #app.compacto #leyenda b:not(:first-child), #app.compacto #leyenda > div:not(.puntos) { display:none; }
+  #app.compacto #leyenda, #app.compacto #ley-pp { display:none; }
   #app.compacto #relato { width:calc(100% - 90px); left:calc(50% + 20px); padding:9px 12px; }
   #app.compacto #relato .tit { font-size:15px; }
   #app.compacto #relato .txt { font-size:12.5px; }
@@ -113,13 +113,6 @@
   <div id="mapa">
     <div id="relato"><div class="hora" id="r-hora"></div><div class="tit" id="r-tit"></div><div class="txt" id="r-txt"></div></div>
     <div id="leyenda">
-      <b id="ley-pp">Cada punto: 10 residentes</b>
-      <div class="puntos">
-        <div><span class="pt" style="background:var(--casa)"></span>En su casa</div>
-        <div><span class="pt" style="background:var(--calle)"></span>Evacuando</div>
-        <div><span class="pt" style="background:var(--salvo)"></span>Bajo riesgo</div>
-        <div><span class="pt" style="background:var(--riesgo)"></span>En riesgo</div>
-      </div>
       <b>Amenaza</b>
       <div id="ley-zona"><span class="sw" style="background:var(--fuego);opacity:.45"></span><span id="ley-zona-txt">Zona alcanzada por el fuego</span></div>
       <div id="ley-frente"><span class="ln" style="border-top:3px solid var(--frente)"></span>Frente actual</div>
@@ -145,6 +138,7 @@
       <span><span class="pt" style="background:var(--salvo)"></span>Bajo riesgo (en destino)</span><b id="n-salvo"></b>
       <span><span class="pt" style="background:var(--riesgo)"></span><span id="lbl-riesgo">En riesgo</span></span><b id="n-riesgo"></b>
     </div>
+    <p class="sub" id="ley-pp" style="margin:8px 0 0">En el mapa, cada punto son 10 residentes.</p>
 
     <h2>Momentos clave</h2>
     <div id="momentos"></div>
@@ -202,7 +196,7 @@ function momentosRelativos() {
 
 document.getElementById('titulo').textContent = D.titulo;
 if (D.compacto) document.getElementById('app').classList.add('compacto');
-document.getElementById('ley-pp').textContent = `Cada punto: ${D.personas_por_punto || 10} residentes`;
+document.getElementById('ley-pp').textContent = `En el mapa, cada punto son ${D.personas_por_punto || 10} residentes.`;
 if (!esFuego) document.getElementById('ley-zona-txt').textContent = `Zona alcanzada por ${amenaza}`;
 if (D.fuego) {
   document.getElementById('ley-zona-txt').textContent = 'Zona alcanzada (avance continuo, interpolado entre isócronas)';

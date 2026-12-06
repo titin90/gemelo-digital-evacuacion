@@ -1,4 +1,14 @@
-# Gemelo digital de evacuación
+---
+title: Ruteo
+colorFrom: blue
+colorTo: gray
+sdk: docker
+app_port: 8501
+pinned: false
+short_description: Rutas de evacuación ante incendios y aluviones
+---
+
+# Ruteo · Gemelo digital de evacuación
 
 Plataforma de prueba para SENAPRED: gemelo digital de la red vial de un cerro (El Olivar / Villa Independencia, Viña del Mar) que muestra cómo las rutas de evacuación precalculadas se van reduciendo a las que siguen disponibles mientras avanza una catástrofe, y cuántas personas quedan en riesgo según la hora de la alerta.
 
@@ -26,3 +36,21 @@ Ver [docs/producto.md](docs/producto.md) para la descripción completa del produ
 ## Stack
 
 Python 3.12 · OSMnx · NetworkX · GeoPandas · Streamlit + Folium
+
+## Publicar en Streamlit Community Cloud
+
+En share.streamlit.io: *Create app* → repo `titin90/gemelo-digital-evacuacion`, rama `main`, archivo `app/main.py`.
+En *Advanced settings*: Python 3.12 y, en *Secrets*, `SIMULACION_PROCESOS = "1"` (hay poca memoria para varios procesos).
+Las dependencias salen de `app/requirements.txt`. Cada push a `main` actualiza la app.
+
+## Publicar en Hugging Face Spaces (requiere PRO)
+
+La app corre en un Space con Docker (`Dockerfile`, `requirements-app.txt`). Para publicar una versión nueva:
+
+```bash
+.venv/bin/python -m pip install huggingface_hub
+.venv/bin/hf auth login                      # token con permiso de escritura
+scripts/publicar_hf.sh usuario/gemelo-evacuacion
+```
+
+`SIMULACION_PROCESOS` (2 en el Space) limita los procesos del barrido de horas de alerta.
