@@ -30,10 +30,15 @@ def abreviar(texto):
     return texto
 
 
-def nombre_sector(sector):
-    """'Nordeste · salida por Millaray' → 'NORDESTE'."""
+def nombre_sector(sector, completo=False):
+    """'Nordeste · salida por Millaray' → 'NORDESTE'; con `completo`, 'NORDESTE MILLARAY'
+    (para distinguir sectores con el mismo rumbo)."""
     nombre = sector.get('nombre') or sector.get('id', '')
-    return normalizar(nombre.split('·')[0])
+    corto = normalizar(nombre.split('·')[0])
+    if completo and '·' in nombre:
+        salida = re.sub(r'(?i)^\s*salida por\s+', '', nombre.split('·', 1)[1])
+        return f'{corto} {normalizar(salida)}'
+    return corto
 
 
 def nombre_destino(destino):
@@ -73,9 +78,9 @@ def _armar(sector, calles, destino):
     return texto + f' HACIA {destino}'
 
 
-def mensaje_sae(sector, ruta, destino, largo_max=LARGO_MAX):
+def mensaje_sae(sector, ruta, destino, largo_max=LARGO_MAX, nombre_completo=False):
     """Texto de hasta `largo_max` caracteres; se acorta de a poco hasta que cabe."""
-    s = nombre_sector(sector)
+    s = nombre_sector(sector, nombre_completo)
     d = abreviar(nombre_destino(destino))
     calles = [abreviar(c) for c in calles_principales(ruta)]
 
@@ -96,6 +101,7 @@ def mensajes_por_sector(gemelo, catalogo, asignacion=None, modo='a_pie'):
     destinos = {d['id']: d for d in gemelo.get('destinos', [])}
     asignacion = asignacion or {}
 
+    cortos = [nombre_sector(s) for s in gemelo.get('sectores', [])]
     mensajes = {}
     for sector in gemelo.get('sectores', []):
         sid = sector['id']
@@ -103,5 +109,6 @@ def mensajes_por_sector(gemelo, catalogo, asignacion=None, modo='a_pie'):
             (r for r in catalogo.get('modos', {}).get(modo, [])
              if r.get('sector') == sid and not r.get('error')), None)
         destino = destinos.get(ruta.get('destino')) if ruta else None
-        mensajes[sid] = mensaje_sae(sector, ruta, destino) if ruta and destino else None
+        repetido = cortos.count(nombre_sector(sector)) > 1
+        mensajes[sid] = mensaje_sae(sector, ruta, destino, nombre_completo=repetido) if ruta and destino else None
     return mensajes

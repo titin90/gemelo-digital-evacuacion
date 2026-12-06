@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
+import streamlit.components.v1 as components
 import folium
 import plotly.graph_objects as go
 from streamlit_folium import st_folium
@@ -20,6 +21,10 @@ from src.gemelo.adapter import (cargar_gemelo, cargar_catalogo, construir_catalo
                                 minutos_desde_alerta)
 from src.simulacion.simulador import control_salida, simular
 from src.simulacion.tramos import parse_edge_id
+from src.visor.mapa import datos_visor, html_visor
+from src.visor.registro import simular_registrado
+from src.comparacion import comparar_escenarios, figuras_lado_a_lado
+from src.sae import mensajes_por_sector
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -28,6 +33,8 @@ EL_OLIVAR_BBOX = (-33.04, -71.50, -33.02, -71.48)
 EL_OLIVAR_CENTER = (-33.03, -71.49)
 
 ESCENARIOS_DISPONIBLES = ["ejemplo_vina_2024", "aluvion_2026"]
+# Frentes de la amenaza para el mapa animado (el aluvión no tiene isócronas)
+ISOCRONAS_CASO = {'vina_2024': 'insumos/isocronas_2024.geojson', 'incendio_2024': 'insumos/isocronas_2024.geojson'}
 
 
 def load_escenario(nombre):
@@ -244,23 +251,6 @@ def reloj_de_decision(barrido=None, escenario=None):
     return fig
 
 
-def curve_placeholder(titulo):
-    fig = go.Figure()
-    fig.update_layout(
-        title=dict(text=titulo, font=dict(size=14)),
-        xaxis=dict(title="Tiempo"),
-        yaxis=dict(title="% evacuado", range=[0, 100]),
-        template="plotly_white",
-        height=300,
-        annotations=[dict(
-            text="Sin datos",
-            x=0.5, y=0.5, xref="paper", yref="paper", showarrow=False,
-            font=dict(size=14, color="#888888"),
-        )],
-    )
-    return fig
-
-
 def aviso_campamentos(escenario):
     """Aviso fijo si los campamentos no están modelados (P8-L1)."""
     if not escenario.poblacion.get("campamentos_modelados"):
@@ -268,6 +258,45 @@ def aviso_campamentos(escenario):
     else:
         # T13: mostrar personas en riesgo en campamentos
         pass
+
+
+def _total_personas(resultado):
+    return sum(resultado.get('balance_por_sector', {}).values()) or 1.0
+
+
+def _riesgo(resultado):
+    return sum(resultado.get('personas_en_riesgo_por_sector', {}).values())
+
+
+def cifras_clave(resultado, barrido, escenario):
+    """Fila de cifras sobre las pestañas: lo que cambia según la hora de la alerta."""
+    total = _total_personas(resultado)
+    riesgo = _riesgo(resultado)
+    cols = st.columns(4)
+    cols[0].metric(f"En riesgo con alerta {escenario.hora_alerta}", f"{riesgo / total:.0%}",
+                   f"{riesgo:,.0f} personas".replace(',', '.'), delta_color="off")
+    if barrido:
+        h_min, r_min = min(barrido, key=lambda x: x[1])
+        cols[1].metric(f"Con la mejor alerta ({_min_a_hora(h_min)})", f"{r_min / total:.0%}",
+                       f"{(r_min - riesgo) / total:+.0%} vs. {escenario.hora_alerta}", delta_color="inverse")
+        limite = (1 - escenario.pct_objetivo) * total
+        validas = [h for h, r in barrido if r <= limite]
+        cols[2].metric(f"Última alerta para que {escenario.pct_objetivo:.0%} quede a salvo",
+                       _min_a_hora(max(validas)) if validas else "ninguna",
+                       None if validas else f"ni con alerta a las {escenario.inicio}", delta_color="off")
+    cols[3].metric("Población modelada", f"{total:,.0f}".replace(',', '.'))
+    st.caption("Personas en riesgo bajo los supuestos del escenario, no víctimas.")
+
+
+def ruta_asignada_por_sector(resultado, modo='pie'):
+    """{sector: ruta_id del catálogo} con la ruta de mayor fracción en el primer plan tras la alerta."""
+    plan = next((h for h in resultado.get('convergencia', []) if h['t'] >= 0), None)
+    asignacion = {}
+    for clave, reparto in (plan or {}).get('asignacion', {}).items():
+        sector, m = clave.split('|', 1)
+        if m == modo and reparto:
+            asignacion[sector] = max(reparto, key=reparto.get).split('@')[0]
+    return asignacion, set((plan or {}).get('decision_humana', []))
 
 
 def main():
@@ -386,10 +415,12 @@ def main():
     resultado = None
     barrido = None
     barrido_segundos = None
+    comparacion = None
     if run and grafos:
         with st.spinner("Ejecutando simulación..."):
             try:
-                resultado = simular(grafos, catalogo_sim, cierres, parametros, semilla=42)
+                # misma corrida que simular(), más el estado por minuto para el mapa animado
+                resultado = simular_registrado(grafos, catalogo_sim, cierres, parametros, semilla=42)
             except Exception as e:
                 st.error(f"Error en la simulación: {e}")
             t_inicio = time.time()
@@ -409,9 +440,17 @@ def main():
                 barrido_segundos = time.time() - t_inicio
             except Exception as e:
                 st.error(f"Error en el barrido: {e}")
+            try:
+                comparacion = comparar_escenarios(grafos, catalogo_sim, cierres, parametros, semilla=42)
+            except Exception as e:
+                st.error(f"Error en la comparación: {e}")
 
-    tab_reloj, tab_mapa, tab_sae, tab_lado = st.tabs([
+    if resultado:
+        cifras_clave(resultado, barrido, escenario)
+
+    tab_reloj, tab_anim, tab_mapa, tab_sae, tab_lado = st.tabs([
         "Reloj de decisión",
+        "Simulación animada",
         "Mapa de convergencia",
         "Mensaje SAE",
         "Escenarios lado a lado",
@@ -484,30 +523,59 @@ def main():
             )
         aviso_campamentos(escenario)
 
+    with tab_anim:
+        if resultado and gemelo and resultado.get('serie'):
+            iso_path = REPO_ROOT / ISOCRONAS_CASO.get(escenario.caso, '')
+            isocronas = (json.loads(iso_path.read_text(encoding='utf-8'))
+                         if escenario.caso in ISOCRONAS_CASO and iso_path.exists() else {})
+            datos = datos_visor(gemelo, grafos, resultado, cierres, isocronas, escenario.hora_alerta,
+                                titulo=f"{escenario.caso} · alerta {escenario.hora_alerta} · {comportamiento}")
+            components.html(html_visor(datos), height=720)
+            st.caption("▶ reproduce la evacuación minuto a minuto: frente del fuego, calles cerradas, "
+                       "personas en cada tramo y rutas que asigna el sistema.")
+        else:
+            st.info("Ejecuta la simulación para ver la evacuación minuto a minuto.")
+
     with tab_sae:
         st.subheader("Mensaje SAE por sector")
-        if resultado:
-            for sector_id, riesgo in resultado.get('personas_en_riesgo_por_sector', {}).items():
-                st.code(f"EVACUAR SECTOR {sector_id} POR ... HACIA ...", language=None)
+        if resultado and gemelo:
+            asignacion, decision = ruta_asignada_por_sector(resultado)
+            mensajes = mensajes_por_sector(gemelo, catalogo, asignacion)
+            for s in gemelo['sectores']:
+                texto = mensajes.get(s['id'])
+                st.markdown(f"**{s['id']} · {s['nombre']}** · {s['poblacion']:,} personas".replace(',', '.'))
+                if texto:
+                    st.code(texto, language=None)
+                    nota = f"{len(texto)}/90 caracteres"
+                    if f"{s['id']}|pie" in decision:
+                        nota += " · ninguna ruta asegura el margen: confirmar o decidir refugio"
+                    st.caption(nota)
+                else:
+                    st.warning("Sin ruta: decisión humana (refugio en el lugar u otro destino).")
+            st.caption("Ruta a pie asignada por el sistema al momento de la alerta. Esto es lo que "
+                       "llegaría al celular si SENAPRED lo confirma.")
         else:
-            st.code("EVACUAR SECTOR EL OLIVAR ALTO POR AV. ... HACIA ...", language=None)
-        st.caption("Texto de hasta 90 caracteres, sin tildes, armado con la ruta asignada.")
+            st.info("Ejecuta la simulación para armar el mensaje de cada sector.")
 
     with tab_lado:
         st.subheader("Escenarios lado a lado")
-        col_a, col_b = st.columns(2)
-        with col_a:
-            st.markdown("**A: Todos por la ruta más rápida**")
-            if gemelo:
-                st_folium(map_grafo(gemelo), use_container_width=True, height=380,
-                          returned_objects=[], key='mapa_lado_a')
-            st.plotly_chart(curve_placeholder("% evacuado — A"), width='stretch')
-        with col_b:
-            st.markdown("**B: Rutas repartidas por el sistema**")
-            if gemelo:
-                st_folium(map_grafo(gemelo), use_container_width=True, height=380,
-                          returned_objects=[], key='mapa_lado_b')
-            st.plotly_chart(curve_placeholder("% evacuado — B"), width='stretch')
+        if comparacion:
+            fig_a, fig_b = figuras_lado_a_lado(comparacion)
+            total = _total_personas(comparacion['a'])
+            r_a, r_b = _riesgo(comparacion['a']), _riesgo(comparacion['b'])
+            col_a, col_b = st.columns(2)
+            with col_a:
+                st.metric(f"A: {comparacion['titulos'][0]}", f"{r_a / total:.0%} en riesgo",
+                          f"{r_a:,.0f} personas".replace(',', '.'), delta_color="off")
+                st.plotly_chart(fig_a, width='stretch')
+            with col_b:
+                st.metric(f"B: {comparacion['titulos'][1]}", f"{r_b / total:.0%} en riesgo",
+                          f"{(r_b - r_a) / total:+.0%} vs. A", delta_color="inverse")
+                st.plotly_chart(fig_b, width='stretch')
+            st.caption(f"Misma alerta ({escenario.hora_alerta}) y mismos supuestos; solo cambia si la gente "
+                       "sigue la ruta que asigna el sistema o toma la más rápida.")
+        else:
+            st.info("Ejecuta la simulación para comparar.")
 
 
 if __name__ == "__main__":

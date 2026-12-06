@@ -69,7 +69,7 @@ def test_no_factible_decision_humana():
     r1 = _r('r1', 'S1', ['a-x-0'], tiempos=[1], capacidad=1)
     ctx = _ctx({'a-x-0': 40}, {('S1', 'auto'): 100}, {('S1', 'auto'): 0})
     plan = plan_del_cerro({('S1', 'auto'): [r1]}, ctx, 10)
-    assert plan['asignacion'][('S1', 'auto')] is None
+    assert plan['asignacion'][('S1', 'auto')] == {'r1': 1.0}  # la menos mala, sin garantía
     assert plan['decision_humana'] == [('S1', 'auto')]
     assert plan['descartadas'] == []
 
