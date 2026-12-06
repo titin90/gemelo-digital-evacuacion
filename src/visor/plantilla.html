@@ -17,7 +17,8 @@
   html, body { margin:0; height:100%; font:13px/1.45 'IBM Plex Sans', system-ui, sans-serif; color:var(--ink); }
   #app { display:grid; grid-template-columns: 1fr 330px; grid-template-rows: 1fr auto; height:100%;
          border:1px solid var(--line); border-radius:8px; overflow:hidden; }
-  #mapa { grid-row:1; grid-column:1; background:#eef2f6; }
+  #mapa { grid-row:1; grid-column:1; background:#eef2f6; position:relative; }
+  #flujo { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:450; }
   #panel { grid-row:1 / span 2; grid-column:2; border-left:1px solid var(--line); padding:18px 18px 12px; overflow:auto; background:var(--bg); }
   #barra { grid-row:2; grid-column:1; display:flex; gap:14px; align-items:center; padding:10px 14px; border-top:1px solid var(--line); background:#fff; }
   #barra input[type=range] { flex:1; accent-color:var(--navy); }
@@ -40,6 +41,7 @@
   .modo { display:inline-block; min-width:42px; font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; color:var(--mut); }
   .alerta { color:var(--ri); }
   .ley div { margin:5px 0; display:flex; align-items:center; }
+  .ley-nota { font-size:11px; color:var(--mut); margin:6px 0 0; line-height:1.35; }
   .lin { display:inline-block; width:22px; height:4px; margin-right:10px; border-radius:2px; flex:none; }
   .pto { display:inline-block; width:11px; height:11px; margin:0 15px 0 5px; flex:none; }
   .evento { border:1px solid var(--line); background:#fff; border-radius:6px; padding:8px 10px; margin-top:12px; }
@@ -81,14 +83,16 @@
       <div><span class="lin" style="background:#2563eb;opacity:.35;height:7px"></span>Ruta asignada (color del sector)</div>
       <div><span class="pto" style="background:#15803d;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 3px #15803d"></span>Punto de encuentro</div>
       <div><span class="pto" style="background:#475569;transform:rotate(45deg)"></span>Salida del área</div>
+      <div id="ley-flujo"><span class="pto" style="background:#1d4ed8;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 3px #1d4ed8"></span><span class="pto" style="background:#7c3aed;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 3px #7c3aed"></span>Flujo de personas (puntos en movimiento; a pie / en auto)</div>
+      <div class="ley-nota" id="ley-flujo-nota">Dirección y velocidad relativa reales; la posición de cada punto es ilustrativa</div>
     </div>
     <p class="nota">Cifras bajo los supuestos del escenario: personas en riesgo, no víctimas.</p>
   </aside>
   <div id="barra">
     <button id="play" type="button"></button>
-    <input type="range" id="slider" min="0" value="0" step="1" aria-label="Minuto de la simulación">
+    <input type="range" id="slider" min="0" value="0" step="0.05" aria-label="Minuto de la simulación">
     <select id="vel" aria-label="Velocidad">
-      <option value="300">1x</option><option value="120" selected>2x</option><option value="50">5x</option>
+      <option value="1000">1x</option><option value="500" selected>2x</option><option value="200">5x</option>
     </select>
   </div>
 </div>
@@ -101,6 +105,7 @@ const fmt = n => n.toLocaleString('es-CL');
 const [ah, am] = D.alerta.split(':').map(Number);
 const hora = t => { const m = Math.round(ah * 60 + am + t); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(((m % 60) + 60) % 60).padStart(2, '0'); };
 const amenaza = D.amenaza || 'el fuego';
+const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 document.getElementById('titulo').textContent = D.titulo;
 document.getElementById('lbl-ri').textContent = `En riesgo (los alcanzó ${amenaza})`;
@@ -111,13 +116,184 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:
 map.fitBounds(D.bbox, { padding: [20, 20] });
 // En una pestaña oculta (Streamlit) el mapa nace con tamaño 0: se reencuadra al hacerse visible
 let encuadrado = false;
+let tau = 0;
 new ResizeObserver(() => {
   const el = document.getElementById('mapa');
   if (!el.clientWidth || !el.clientHeight) return;
   map.invalidateSize();
-  if (!encuadrado) { map.fitBounds(D.bbox, { padding: [20, 20] }); encuadrado = true; }
+  ajustarCanvas();
+  refrescarCache();
+  limpiarCanvas();
+  if (!encuadrado) { map.fitBounds(D.bbox, { padding: [20, 20] }); encuadrado = true; refrescarCache(); limpiarCanvas(); }
 }).observe(document.getElementById('mapa'));
 const lienzo = L.canvas({ padding: .5 });
+
+// Partículas de flujo: canvas superpuesto al mapa. La posición avanza con un reloj propio
+// (performance.now()), no con el tiempo simulado: muestran sentido y velocidad relativa.
+const canvasFlujo = document.createElement('canvas');
+canvasFlujo.id = 'flujo';
+document.getElementById('mapa').appendChild(canvasFlujo);
+const ctxFlujo = canvasFlujo.getContext('2d');
+const hayFlujo = (D.cuadros || []).some(c => (c.fl || []).length);
+if (!hayFlujo) {
+  const l = document.getElementById('ley-flujo'); if (l) l.remove();
+  const n = document.getElementById('ley-flujo-nota'); if (n) n.remove();
+}
+const PERSONAS_POR_PARTICULA = Math.max(1, Math.ceil(Math.max(...(D.cuadros || []).map(c => c.ca)) / 1500));
+const VEL_PX_S = { pie: 12, auto: 40 };
+
+function ajustarCanvas() {
+  const el = document.getElementById('mapa');
+  const w = el.clientWidth, h = el.clientHeight;
+  if (!w || !h) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvasFlujo.width = Math.round(w * dpr);
+  canvasFlujo.height = Math.round(h * dpr);
+  canvasFlujo.style.width = w + 'px';
+  canvasFlujo.style.height = h + 'px';
+  ctxFlujo.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function limpiarCanvas() {
+  const el = document.getElementById('mapa');
+  ctxFlujo.clearRect(0, 0, el.clientWidth, el.clientHeight);
+}
+
+const cacheTramo = new Map();
+function refrescarCache() {
+  cacheTramo.clear();
+  if (!hayFlujo) return;
+  const indices = new Set();
+  for (const c of D.cuadros) for (const [i] of (c.fl || [])) indices.add(i);
+  for (const i of indices) {
+    const geom = D.tramos[i];
+    if (!geom || geom.length < 2) continue;
+    const puntos = geom.map(([lat, lon]) => { const p = map.latLngToContainerPoint([lat, lon]); return [p.x, p.y]; });
+    const largos = [0];
+    for (let k = 1; k < puntos.length; k++) {
+      largos.push(largos[k - 1] + Math.hypot(puntos[k][0] - puntos[k - 1][0], puntos[k][1] - puntos[k - 1][1]));
+    }
+    cacheTramo.set(i, { puntos, largos, total: largos[largos.length - 1] });
+  }
+}
+
+function puntoEnPolilinea(cache, f) {
+  const target = f * cache.total;
+  const { puntos, largos } = cache;
+  let lo = 0, hi = largos.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (largos[mid] < target) lo = mid + 1; else hi = mid;
+  }
+  const k = Math.max(lo, 1);
+  const l0 = largos[k - 1], l1 = largos[k];
+  const seg = l1 - l0;
+  const t = seg > 0 ? (target - l0) / seg : 0;
+  const [x0, y0] = puntos[k - 1], [x1, y1] = puntos[k];
+  return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
+}
+
+function entradasDe(c) {
+  const m = new Map();
+  for (const [i, sentido, modo, et, ec] of (c.fl || [])) {
+    m.set(`${i}|${sentido}|${modo}`, [i, sentido, modo, et, ec]);
+  }
+  return m;
+}
+
+// Promedio ponderado triangular sobre los cuadros de [tau − 2, tau + 2] min
+function transitoSuavizado(tau) {
+  const acc = new Map();
+  let sumaPesos = 0;
+  for (const c of D.cuadros) {
+    const w = Math.max(0, 1 - Math.abs(c.t - tau) / 2);
+    if (w <= 0) continue;
+    sumaPesos += w;
+    for (const [clave, [i, sentido, modo, et, ec]] of entradasDe(c)) {
+      const cur = acc.get(clave) || [i, sentido, modo, 0, 0];
+      cur[3] += w * et;
+      cur[4] += w * ec;
+      acc.set(clave, cur);
+    }
+  }
+  if (sumaPesos <= 0) return new Map();
+  const out = new Map();
+  for (const [clave, [i, sentido, modo, et, ec]] of acc) {
+    out.set(clave, [i, sentido, modo, et / sumaPesos, ec / sumaPesos]);
+  }
+  return out;
+}
+
+// Fases pseudoaleatorias fijas por tramo y partícula (no j / n)
+function hashFase(i, j) {
+  let h = (i * 374761393 + j * 668265263) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+const estadoTramo = new Map();
+function estadoDe(i) {
+  if (!estadoTramo.has(i)) estadoTramo.set(i, { fase: 0 });
+  return estadoTramo.get(i);
+}
+
+let particleLoopId = null;
+let ultimoMsParticulas = 0;
+function iniciarLoopParticulas() {
+  if (particleLoopId !== null) return;
+  ultimoMsParticulas = performance.now();
+  particleLoopId = requestAnimationFrame(tickParticulas);
+}
+function pararLoopParticulas() {
+  if (particleLoopId !== null) cancelAnimationFrame(particleLoopId);
+  particleLoopId = null;
+}
+function tickParticulas(ms) {
+  particleLoopId = requestAnimationFrame(tickParticulas);
+  const dt = Math.min((ms - ultimoMsParticulas) / 1000, 0.1);
+  ultimoMsParticulas = ms;
+  dibujarParticulas(dt);
+}
+
+function dibujarParticulas(dt) {
+  const el = document.getElementById('mapa');
+  if (!el.clientWidth || !el.clientHeight) { pararLoopParticulas(); return; }
+  // atenuar el canvas (rastro que se desvanece) en vez de borrarlo
+  ctxFlujo.globalCompositeOperation = 'destination-out';
+  ctxFlujo.fillStyle = 'rgba(0,0,0,0.18)';
+  ctxFlujo.fillRect(0, 0, el.clientWidth, el.clientHeight);
+  ctxFlujo.globalCompositeOperation = 'source-over';
+  if (REDUCED || !hayFlujo) { pararLoopParticulas(); return; }
+  const transito = transitoSuavizado(tau);
+  let hay = false;
+  for (const [, v] of transito) { if (v[3] > 0) { hay = true; break; } }
+  if (!hay) { pararLoopParticulas(); limpiarCanvas(); return; }
+  for (const [, [i, sentido, modo, et, ec]] of transito) {
+    if (et <= 0) continue;
+    const cache = cacheTramo.get(i);
+    if (!cache || cache.total <= 0) continue;
+    const largoPx = cache.total;
+    const n = Math.min(40, et / PERSONAS_POR_PARTICULA, largoPx / 6);
+    const count = Math.max(1, Math.ceil(n));
+    const velocidad = (VEL_PX_S[modo] || 12) * (ec > et ? 0.35 : 1);
+    const estado = estadoDe(i);
+    estado.fase = (estado.fase + (velocidad * dt) / largoPx) % 1;
+    for (let j = 0; j < count; j++) {
+      const f = (hashFase(i, j) + estado.fase) % 1;
+      const pos = sentido === -1 ? 1 - f : f;
+      const [x, y] = puntoEnPolilinea(cache, pos);
+      ctxFlujo.globalAlpha = Math.min(1, n - j);
+      ctxFlujo.beginPath();
+      ctxFlujo.arc(x, y, 2, 0, Math.PI * 2);
+      ctxFlujo.fillStyle = modo === 'auto' ? '#7c3aed' : '#1d4ed8';
+      ctxFlujo.fill();
+    }
+  }
+  ctxFlujo.globalAlpha = 1;
+}
+
+map.on('zoomend', () => { refrescarCache(); limpiarCanvas(); });
+map.on('moveend', () => { refrescarCache(); limpiarCanvas(); });
 
 // Sectores
 D.sectores.forEach(s => {
@@ -131,17 +307,20 @@ const capasFrente = D.frentes.map(f => L.geoJSON(f.geom, { style: { color: '#b91
 
 const capaRutas = L.layerGroup().addTo(map);
 
-// Calles cerradas: se dibujan al cerrarse
+// Calles cerradas: se dibujan al cerrarse (puntero sobre la lista ordenada por hora)
 const cerradas = Object.entries(D.cierre).map(([i, t]) => [Number(i), t]).sort((a, b) => a[1] - b[1]);
 const lineaCerrada = {};
+let cierreIdx = 0;
 function dibujarCierres(t) {
-  for (const [i, tc] of cerradas) {
-    const visible = tc <= t;
-    if (visible && !lineaCerrada[i]) {
-      lineaCerrada[i] = L.polyline(D.tramos[i], { renderer: lienzo, color: '#1f2937', weight: 2.5, opacity: .7 }).addTo(map);
-    } else if (!visible && lineaCerrada[i]) {
-      map.removeLayer(lineaCerrada[i]); delete lineaCerrada[i];
-    }
+  while (cierreIdx < cerradas.length && cerradas[cierreIdx][1] <= t) {
+    const [i] = cerradas[cierreIdx];
+    if (!lineaCerrada[i]) lineaCerrada[i] = L.polyline(D.tramos[i], { renderer: lienzo, color: '#1f2937', weight: 2.5, opacity: .7 }).addTo(map);
+    cierreIdx++;
+  }
+  while (cierreIdx > 0 && cerradas[cierreIdx - 1][1] > t) {
+    cierreIdx--;
+    const [i] = cerradas[cierreIdx];
+    if (lineaCerrada[i]) { map.removeLayer(lineaCerrada[i]); delete lineaCerrada[i]; }
   }
 }
 
@@ -151,7 +330,7 @@ function colorGente(p) { return p > 200 ? '#7f1d1d' : p > 60 ? '#b45309' : p > 1
 function dibujarGente(oc) {
   for (const i in lineaGente) if (!(i in oc)) { map.removeLayer(lineaGente[i]); delete lineaGente[i]; }
   for (const [i, p] of Object.entries(oc)) {
-    const estilo = { color: colorGente(p), weight: Math.min(2 + Math.sqrt(p) / 2, 12), opacity: .95 };
+    const estilo = { color: colorGente(p), weight: Math.min(1.5 + Math.sqrt(p) / 2.5, 9), opacity: .55 };
     if (lineaGente[i]) lineaGente[i].setStyle(estilo);
     else lineaGente[i] = L.polyline(D.tramos[i], { renderer: lienzo, ...estilo }).bindTooltip(() => `${fmt(Math.round(oc[i] || 0))} personas`).addTo(map);
   }
@@ -177,9 +356,12 @@ function nombreRuta(rid) {
   return destino ? destino.nombre : rid.split('@')[0];
 }
 const MODO = { pie: 'A pie', auto: 'Auto' };
+let planVigente = null;
 function dibujarPlan(t) {
-  capaRutas.clearLayers();
   const p = planEn(t);
+  if (p === planVigente) return;
+  planVigente = p;
+  capaRutas.clearLayers();
   const cont = document.getElementById('sectores');
   if (!p) { cont.innerHTML = '<div class="sub">Antes de la alerta todavía no hay rutas asignadas.</div>'; return; }
   let html = '';
@@ -205,57 +387,142 @@ function dibujarPlan(t) {
 }
 
 // Cuadro
+const ts = D.cuadros.map(c => c.t);
+const tMin = ts[0], tMax = ts[ts.length - 1];
 const slider = document.getElementById('slider');
-slider.max = D.cuadros.length - 1;
+slider.min = tMin;
+slider.max = tMax;
+slider.step = 0.05;
 let frentesVisibles = 0;
-function mostrar(k) {
-  const c = D.cuadros[k];
-  document.getElementById('reloj').textContent = hora(c.t);
-  document.getElementById('rel').textContent = c.t < 0 ? `${-c.t} min antes de la alerta (${D.alerta})` : `${c.t} min después de la alerta (${D.alerta})`;
-  const casa = Math.max(D.total - c.ev - c.ca - c.ri, 0);
-  for (const [id, v] of [['ev', c.ev], ['ca', c.ca], ['ri', c.ri]]) {
-    document.getElementById('n-' + id).textContent = fmt(v);
+
+function kYAlfa(t) {
+  let lo = 0, hi = ts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (ts[mid] <= t) lo = mid; else hi = mid - 1;
+  }
+  let k = lo;
+  if (k >= ts.length - 1) {
+    if (k === 0) return { k: 0, alfa: 0 };
+    k = ts.length - 2;
+    const dt = ts[k + 1] - ts[k];
+    return { k, alfa: dt > 0 ? Math.min(1, Math.max(0, (t - ts[k]) / dt)) : 1 };
+  }
+  const dt = ts[k + 1] - ts[k];
+  return { k, alfa: dt > 0 ? (t - ts[k]) / dt : 0 };
+}
+
+// Ocupación suavizada en el tiempo: promedio ponderado triangular sobre los cuadros de [tau − 2, tau + 2] min
+function ocSuavizada(tau) {
+  const acc = {};
+  let sumaPesos = 0;
+  for (const c of D.cuadros) {
+    const w = Math.max(0, 1 - Math.abs(c.t - tau) / 2);
+    if (w <= 0) continue;
+    sumaPesos += w;
+    for (const [key, p] of Object.entries(c.oc)) {
+      acc[key] = (acc[key] || 0) + w * p;
+    }
+  }
+  if (sumaPesos <= 0) return {};
+  const out = {};
+  for (const [key, v] of Object.entries(acc)) {
+    const p = v / sumaPesos;
+    if (p >= 0.5) out[key] = p;
+  }
+  return out;
+}
+
+function mostrar(t) {
+  tau = Math.min(Math.max(t, tMin), tMax);
+  const { k, alfa } = kYAlfa(tau);
+  const c0 = D.cuadros[k], c1 = D.cuadros[k + 1] || c0;
+  const lerp = (a, b) => a + (b - a) * alfa;
+  const ev = lerp(c0.ev, c1.ev), ca = lerp(c0.ca, c1.ca), ri = lerp(c0.ri, c1.ri);
+  document.getElementById('reloj').textContent = hora(tau);
+  const mins = Math.round(tau);
+  document.getElementById('rel').textContent = mins < 0 ? `${-mins} min antes de la alerta (${D.alerta})` : `${mins} min después de la alerta (${D.alerta})`;
+  const casa = Math.max(D.total - ev - ca - ri, 0);
+  for (const [id, v] of [['ev', ev], ['ca', ca], ['ri', ri]]) {
+    document.getElementById('n-' + id).textContent = fmt(Math.round(v));
     document.getElementById('b-' + id).style.width = (100 * v / D.total) + '%';
   }
-  document.getElementById('n-casa').textContent = fmt(casa);
+  document.getElementById('n-casa').textContent = fmt(Math.round(casa));
 
-  const n = D.frentes.filter(f => f.t <= c.t).length;
+  const n = D.frentes.filter(f => f.t <= tau).length;
   if (n !== frentesVisibles) {
     capasFrente.forEach((capa, i) => i < n ? capa.addTo(map) : map.removeLayer(capa));
     frentesVisibles = n;
   }
-  const ev = [];
-  const ultimo = D.frentes.filter(f => f.t <= c.t).pop();
-  if (ultimo) ev.push(`<div><span>Último frente</span><b>${ultimo.hora}</b></div>`);
-  const nc = cerradas.filter(([, t]) => t <= c.t).length;
-  if (nc) ev.push(`<div><span>Tramos de calle cerrados</span><b>${fmt(nc)}</b></div>`);
-  document.getElementById('eventos').innerHTML = ev.length ? `<div class="evento">${ev.join('')}</div>` : '';
+  const evHtml = [];
+  const ultimo = D.frentes.filter(f => f.t <= tau).pop();
+  if (ultimo) evHtml.push(`<div><span>Último frente</span><b>${ultimo.hora}</b></div>`);
+  const nc = cerradas.filter(([, tc]) => tc <= tau).length;
+  if (nc) evHtml.push(`<div><span>Tramos de calle cerrados</span><b>${fmt(nc)}</b></div>`);
+  document.getElementById('eventos').innerHTML = evHtml.length ? `<div class="evento">${evHtml.join('')}</div>` : '';
 
-  dibujarCierres(c.t);
-  dibujarGente(c.oc);
-  dibujarPlan(c.t);
+  dibujarCierres(tau);
+  dibujarGente(ocSuavizada(tau));
+  dibujarPlan(tau);
+  if (hayFlujo && !REDUCED && hayFlujoEnCuadro()) iniciarLoopParticulas();
+  else { pararLoopParticulas(); limpiarCanvas(); }
 }
 
-slider.addEventListener('input', () => mostrar(+slider.value));
-let timer = null;
+function hayFlujoEnCuadro() {
+  for (const [, v] of transitoSuavizado(tau)) {
+    if (v[3] > 0) return true;
+  }
+  return false;
+}
+
+slider.addEventListener('input', () => { parar(); tau = +slider.value; mostrar(tau); });
+let rafId = null;
+let ultimoMs = null;
 const boton = document.getElementById('play');
 boton.innerHTML = ICONO_PLAY;
-function parar() { clearInterval(timer); timer = null; boton.innerHTML = ICONO_PLAY; }
+function parar() {
+  if (rafId !== null) cancelAnimationFrame(rafId);
+  rafId = null; ultimoMs = null;
+  boton.innerHTML = ICONO_PLAY;
+}
+function tick(ms) {
+  rafId = requestAnimationFrame(tick);
+  if (ultimoMs === null) { ultimoMs = ms; return; }
+  const dt = ms - ultimoMs;
+  ultimoMs = ms;
+  tau += dt / +document.getElementById('vel').value;
+  if (tau >= tMax) {
+    tau = tMax;
+    slider.value = tau;
+    mostrar(tau);
+    parar();
+    return;
+  }
+  slider.value = tau;
+  mostrar(tau);
+}
 boton.addEventListener('click', () => {
-  if (timer) return parar();
-  if (+slider.value >= +slider.max) slider.value = 0;
+  if (REDUCED) {
+    parar();
+    if (tau >= tMax) tau = tMin; else tau = Math.min(tau + 1, tMax);
+    slider.value = tau;
+    mostrar(tau);
+    return;
+  }
+  if (rafId !== null) return parar();
+  if (tau >= tMax) tau = tMin;
   boton.innerHTML = ICONO_PAUSA;
-  timer = setInterval(() => {
-    if (+slider.value >= +slider.max) return parar();
-    slider.value = +slider.value + 1; mostrar(+slider.value);
-  }, +document.getElementById('vel').value);
+  ultimoMs = null;
+  rafId = requestAnimationFrame(tick);
 });
-document.getElementById('vel').addEventListener('change', () => { if (timer) { parar(); boton.click(); } });
+document.getElementById('vel').addEventListener('change', () => { if (rafId !== null) { parar(); boton.click(); } });
 
 // Parte en la alerta (t = 0)
 const k0 = Math.max(D.cuadros.findIndex(c => c.t >= 0), 0);
-slider.value = k0;
-mostrar(k0);
+tau = D.cuadros[k0].t;
+slider.value = tau;
+if (document.getElementById('mapa').clientWidth) { ajustarCanvas(); refrescarCache(); }
+mostrar(tau);
 </script>
 </body>
 </html>
