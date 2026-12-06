@@ -18,8 +18,8 @@ Implementa la convergencia de rutas y hace que la amenaza entre de verdad en la 
 | A0d *(mejora deseable)* | Espera con salidas repartidas y/o comparar con y sin convergencia. Se decide comparando con la población real | [A0d](#a0d--mejoras-deseables-de-la-convergencia) (abajo) | A0b, integración I-1 | Opcional |
 | A1 | Cierres en la app, ambos sentidos, adelantar/atrasar, confianza mínima; barrido real del reloj de decisión | [T03](T03-cierres-y-reloj.md) + A1b (abajo) | A0 | Hecha |
 | A2 | Isócronas → raster de llegada de 10 m → cierres por tramo | [T06](T06-isocronas-a-cierres.md) | A0 (orden) | Hecha |
-| A3 | Salida antes de la alerta cuando el fuego queda a 1 km | [T07](T07-salida-espontanea.md) | A1, A2 | Pendiente |
-| A4 | Aviso fijo de campamentos junto al riesgo total | [T04](T04-aviso-campamentos.md) | A1 | Pendiente |
+| A3 | Salida antes de la alerta cuando el fuego queda a 1 km | [T07](T07-salida-espontanea.md) | A1, A2 | Hecha |
+| A4 | Aviso fijo de campamentos junto al riesgo total | [T04](T04-aviso-campamentos.md) | A1 | Hecha |
 | A5 | Comportamiento por sector y campamentos como subsectores | A5 (abajo) | A4 | Pendiente |
 | A3b *(idea)* | Salida espontánea probabilística: cada persona sale con probabilidad p(d_F), creciente al acercarse el frente del fuego (distancia d_F a su posición), en vez del umbral fijo de 1 km. Solo anotada, sin desarrollar | Por escribir | A3 | Idea |
 | A6 *(opcional)* | Spillback: capacidad de almacenamiento por tramo, entrada condicionada a espacio, espera en el origen y regla anti-bloqueo (estilo MATSim). Se decide con la marca de cola desbordada y la población real | Por escribir | A0, integración I-1 | Opcional |

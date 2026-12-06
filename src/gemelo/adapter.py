@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 
+from shapely.geometry import Point
+
 from src.gemelo.grafo import cargar_grafo
 
 DATA_DIR_CASO = {
@@ -9,6 +11,47 @@ DATA_DIR_CASO = {
     'incendio_2024': 'data',
     'aluvion_2026': 'data/aluvion_2026',
 }
+
+CASO_A_RASTER = {
+    'vina_2024': 'llegada_vina_2024.npz',
+    'incendio_2024': 'llegada_vina_2024.npz',
+}
+
+
+def ruta_llegada(caso, data_dir='data'):
+    """Path del raster de llegada del caso, o None si el caso no tiene raster en el mapa."""
+    archivo = CASO_A_RASTER.get(caso)
+    if archivo is None:
+        return None
+    return Path(data_dir) / archivo
+
+
+def llegada_por_sector(gemelo, llegada, radio_m):
+    """{sector_id: datetime | None}: hora en que el fuego queda a radio_m del centro del sector."""
+    horas = {}
+    for s in gemelo.get('sectores', []):
+        centro = s.get('centro')
+        if not centro:
+            horas[s['id']] = None
+            continue
+        lat, lon = centro[0], centro[1]
+        hora, _ = llegada.minima_cerca(Point(lon, lat), radio_m)
+        horas[s['id']] = hora
+    return horas
+
+
+def minutos_desde_alerta(horas_por_sector, hora_alerta):
+    """Convierte {sector: datetime | None} a {sector: minutos desde la alerta | None}.
+    hora_alerta es 'HH:MM' y se interpreta en la fecha y la zona horaria de cada datetime."""
+    hh, mm = str(hora_alerta).split(':')
+    resultado = {}
+    for sector, dt in horas_por_sector.items():
+        if dt is None:
+            resultado[sector] = None
+            continue
+        alert = dt.replace(hour=int(hh), minute=int(mm), second=0, microsecond=0)
+        resultado[sector] = (dt - alert).total_seconds() / 60.0
+    return resultado
 
 
 def cargar_gemelo(data_dir='data'):
