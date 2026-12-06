@@ -147,6 +147,28 @@ def test_fuego_sin_raster():
     assert d['fuego'] is None
 
 
+def test_fuego_cubre_lo_mismo_con_cualquier_hora_de_alerta(tmp_path):
+    """Lado a lado: el raster del fuego no puede depender de la hora de alerta, o el mapa con
+    la alerta más temprana deja isócronas fuera del raster (contorno sin relleno)."""
+    llegada, lon_c, lat_c = _llegada_standard(tmp_path)
+    gemelo = _gemelo()
+    gemelo['bbox'] = _bbox_alrededor_de(lon_c, lat_c, margen=0.004)
+    b = gemelo['bbox']
+    # isócrona de las 18:30 que se sale del bbox del gemelo hacia el norte
+    lejos = b['lat_max'] + 0.008
+    iso = {'features': [{'type': 'Feature', 'properties': {'hora': '2024-02-02T18:30:00-03:00'},
+                         'geometry': {'type': 'Polygon', 'coordinates': [[
+                             [b['lon_min'], b['lat_min']], [b['lon_max'], b['lat_min']],
+                             [b['lon_max'], lejos], [b['lon_min'], lejos], [b['lon_min'], b['lat_min']]]]}}]}
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    res = simular_registrado(grafos, _catalogo(), CIERRES, PARAMS, semilla=3)
+    temprana = datos_visor(gemelo, grafos, res, CIERRES, iso, '18:00', llegada=llegada)['fuego']
+    tardia = datos_visor(gemelo, grafos, res, CIERRES, iso, '18:40', llegada=llegada)['fuego']
+    assert temprana['bounds'] == tardia['bounds']
+    assert (temprana['w'], temprana['h']) == (tardia['w'], tardia['h'])
+    assert temprana['bounds'][1][0] >= lejos
+
+
 def test_javascript_valido_con_fuego(tmp_path):
     import os
     import re

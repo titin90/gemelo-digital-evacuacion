@@ -30,8 +30,6 @@ from src.visor.rutas import datos_rutas, html_rutas
 from src.comparacion import comparar_escenarios, figuras_lado_a_lado
 from src.comparacion.curvas import comparacion_por_hora
 from src.sae import mensajes_por_sector
-from src.kpis import kpis_caso
-from src.kpis.indicadores import favorable, formatear, unidad_visible
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ESTILO = Path(__file__).resolve().parent / 'estilo.css'
@@ -276,50 +274,51 @@ def _peor_cola(res):
     return max((res.get('colas_por_tramo') or {}).values(), default=0)
 
 
-def conclusion(resultado, comparacion, barrido, barrido_a, escenario, gemelo):
-    """Lo que aportan las rutas del sistema frente a que cada uno salga por su cuenta."""
-    total, riesgo = _total(resultado), _riesgo(resultado)
-    hora = escenario.hora_alerta
-    tarjetas = []
-    if comparacion:
-        sin = comparacion['a']
-        r_sin, cola_sin, cola = _riesgo(sin), _peor_cola(sin), _peor_cola(resultado)
-        menos = r_sin - riesgo
-        frase = (f"Con la alerta de las <b>{hora}</b>, las rutas del sistema dejan a <b>{miles(abs(menos))} personas "
-                 f"{'menos' if menos >= 0 else 'más'} en riesgo</b> que si cada uno sale por su cuenta "
-                 f"({pct(r_sin / total)} → {pct(riesgo / total)} en riesgo)")
-        if cola_sin > 0 and cola < cola_sin:
-            frase += f" y bajan la peor cola en una calle de {miles(cola_sin)} a {miles(cola)} personas"
-        frase += "."
-        tarjetas += [
-            _tarjeta(f"En riesgo si cada uno sale por su cuenta ({hora})", pct(r_sin / total),
-                     f"{miles(r_sin)} de {miles(total)} personas", 'riesgo'),
-            _tarjeta(f"En riesgo con las rutas del sistema ({hora})", pct(riesgo / total),
-                     f"{miles(abs(menos))} personas {'menos' if menos >= 0 else 'más'}",
-                     'bien' if menos > 0 else 'aviso'),
-            _tarjeta("Peor cola en una calle", miles(cola),
-                     (f"{pct(1 - cola / cola_sin)} menos que por su cuenta ({miles(cola_sin)})"
-                      if cola_sin and cola < cola_sin else f"por su cuenta: {miles(cola_sin)}"),
-                     'bien' if cola < cola_sin else 'aviso'),
-        ]
-    else:
-        frase = f"Con la alerta de las <b>{hora}</b>, el <b>{pct(riesgo / total)}</b> de la población queda en riesgo."
-    if barrido and barrido_a:
-        # la hora en que las rutas más aportan frente a salir por su cuenta
-        sin_por_hora = dict(barrido_a)
-        h_mejor, r_mejor = max(((h, r) for h, r in barrido if h in sin_por_hora),
-                               key=lambda x: (sin_por_hora[x[0]] - x[1], -x[0]))
-        r_mejor_sin = sin_por_hora[h_mejor]
-        if r_mejor_sin - r_mejor >= 0.01 * total:
-            frase += (f" Con la alerta a las <b>{_min_a_hora(h_mejor)}</b>, las rutas bajan el riesgo de "
-                      f"{pct(r_mejor_sin / total)} a <b>{pct(r_mejor / total)}</b>.")
-            tarjetas.append(_tarjeta(f"Rutas del sistema y alerta a las {_min_a_hora(h_mejor)}",
-                                     pct(r_mejor / total), f"por su cuenta: {pct(r_mejor_sin / total)}", 'bien'))
+def kpis_por_hora(con_rutas, base, real_con_rutas, hora, hora_real, escenario, gemelo):
+    """KPIs de la alerta elegida con las rutas del sistema frente a la alerta real con cada uno por su cuenta.
+
+    con_rutas: resultado con la alerta 'hora' y las rutas del sistema.
+    base: resultado con la alerta real y cada uno por su ruta más rápida (la referencia fija).
+    real_con_rutas: resultado con la alerta real y las rutas del sistema (separa el aporte de la hora).
+    """
+    total = _total(base)
+    riesgo, r_sin = _riesgo(con_rutas), _riesgo(base)
+    cola, cola_sin = _peor_cola(con_rutas), _peor_cola(base)
+    menos = r_sin - riesgo
+    misma = hora == hora_real
+    elegida = f"la alerta real de las <b>{hora}</b>" if misma else f"la alerta de las <b>{hora}</b>"
+    frase = (f"Con {elegida} y las rutas del sistema quedan <b>{miles(abs(menos))} personas "
+             f"{'menos' if menos >= 0 else 'más'} en riesgo</b> que con la alerta real de las {hora_real} y cada uno "
+             f"por su cuenta ({pct(r_sin / total)} → {pct(riesgo / total)} en riesgo)")
+    if cola_sin > 0 and cola < cola_sin:
+        frase += f", y la peor cola en una calle baja de {miles(cola_sin)} a {miles(cola)} personas"
+    frase += "."
+    tarjetas = [
+        _tarjeta(f"En riesgo con la alerta real ({hora_real}), cada uno por su cuenta", pct(r_sin / total),
+                 f"{miles(r_sin)} de {miles(total)} personas", 'riesgo'),
+        _tarjeta(f"En riesgo con la alerta de las {hora} y rutas del sistema", pct(riesgo / total),
+                 f"{miles(abs(menos))} personas {'menos' if menos >= 0 else 'más'}",
+                 'bien' if menos > 0 else 'aviso'),
+    ]
+    if not misma:
+        r_real = _riesgo(real_con_rutas)
+        por_hora = r_real - riesgo
+        tarjetas.append(_tarjeta(f"Rutas del sistema con la alerta real ({hora_real})", pct(r_real / total),
+                                 f"la alerta de las {hora} suma {miles(abs(por_hora))} personas "
+                                 f"{'menos' if por_hora >= 0 else 'más'} en riesgo",
+                                 'bien' if por_hora > 0 else 'aviso'))
+    tarjetas.append(_tarjeta("Peor cola en una calle", miles(cola),
+                             (f"{pct(1 - cola / cola_sin)} menos que con la alerta real por su cuenta "
+                              f"({miles(cola_sin)})" if cola_sin and cola < cola_sin
+                              else f"alerta real por su cuenta: {miles(cola_sin)}"),
+                             'bien' if cola < cola_sin else 'aviso'))
     if escenario.poblacion.get('campamentos_modelados'):
-        en_camp = resultado.get('personas_en_riesgo_campamentos', 0)
+        en_camp, en_camp_sin = (con_rutas.get('personas_en_riesgo_campamentos', 0),
+                                base.get('personas_en_riesgo_campamentos', 0))
         tarjetas.append(_tarjeta("En riesgo en campamentos", miles(en_camp),
-                                 f"de {miles(riesgo)} personas en riesgo", 'riesgo' if en_camp else 'bien'))
-    _, decision = ruta_asignada_por_sector(resultado)
+                                 f"alerta real por su cuenta: {miles(en_camp_sin)}",
+                                 'riesgo' if en_camp else 'bien'))
+    _, decision = ruta_asignada_por_sector(con_rutas)
     n_sin = sum(1 for s in gemelo['sectores'] if f"{s['id']}|pie" in decision)
     tarjetas.append(_tarjeta("Sectores sin ruta con margen seguro", f"{n_sin} de {len(gemelo['sectores'])}",
                              "requieren confirmar ruta o refugio" if n_sin else "todas las rutas con margen",
@@ -386,54 +385,6 @@ def mensajes_sae(resultado, gemelo, catalogo, rutas):
                 f'<div class="sae"><div class="sae-cab"><div><b>{escape(s["nombre"])}</b><br>'
                 f'<span>{miles(s["poblacion"])} residentes</span></div>{etiqueta}</div>{cuerpo}{pie}</div>',
                 unsafe_allow_html=True)
-
-
-def tab_kpis(corrida, escenario, info, gemelo, catalogo):
-    resultado = corrida['resultado']
-    base = (corrida.get('comparacion') or {}).get('a')
-    if base is None or not corrida.get('barrido_a'):
-        st.info("Simula el escenario para calcular los KPIs.")
-        return
-    asignacion, decision = ruta_asignada_por_sector(resultado)
-    sectores = gemelo['sectores']
-    sin_ruta = sum(1 for s in sectores if f"{s['id']}|pie" in decision or s['id'] not in asignacion)
-    mensajes = mensajes_por_sector(gemelo, catalogo, asignacion)
-    largo_sae = {sid: (len(m) if m else 999) for sid, m in mensajes.items()}
-
-    kpis = kpis_caso(resultado, base, corrida['barrido'], corrida['barrido_a'], escenario.hora_alerta,
-                     pct_objetivo=escenario.pct_objetivo,
-                     hora_deteccion=info.get('deteccion'),
-                     segundos_corrida=corrida.get('segundos'),
-                     sectores_sin_ruta=sin_ruta, n_sectores=len(sectores), largo_sae=largo_sae)
-
-    k0 = next((k for k in kpis if k and k['id'] == 'K0'), None)
-    if k0:
-        st.markdown(f'<p class="lectura">{escape(k0["lectura"])}</p>', unsafe_allow_html=True)
-
-    for dimension in ('Impacto', 'Decisión', 'Eficiencia', 'Operación'):
-        filas = [k for k in kpis if k and k['dimension'] == dimension]
-        if not filas:
-            continue
-        st.markdown(f'<p class="paso">{dimension}</p>', unsafe_allow_html=True)
-        tabla = []
-        for k in filas:
-            valor = formatear(k['valor'], k['unidad'])
-            if k['valor'] is not None:
-                valor = f"{valor} {unidad_visible(k['unidad'])}".strip()
-            tabla.append({'KPI': k['id'],
-                          'Indicador': k['nombre'],
-                          'Valor': valor,
-                          'Línea base': formatear(k['base'], k['unidad_ref']),
-                          'Sistema': formatear(k['sistema'], k['unidad_ref']),
-                          '¿Aporta?': {True: 'Sí', False: 'No', None: '—'}[favorable(k)],
-                          'Lectura': k['lectura']})
-        st.dataframe(tabla, hide_index=True, width='stretch')
-
-    st.caption("Línea base: cada persona sale por su ruta más rápida, sin plan. Cifras en personas en riesgo bajo los "
-               "supuestos declarados, no vidas salvadas. La robustez entre perfiles de comportamiento (K17) se calcula "
-               "con scripts/kpis.py.")
-    st.download_button("Descargar KPIs (JSON)", json.dumps(kpis, ensure_ascii=False, indent=2),
-                       file_name=f"kpis_{escenario.caso}.json", mime='application/json')
 
 
 def limitaciones(escenario, corrida):
@@ -671,7 +622,6 @@ def main():
                     'anterior: presiona <b>Simular escenario</b> para actualizarlos.</div>', unsafe_allow_html=True)
 
     resultado, barrido, comparacion = corrida['resultado'], corrida['barrido'], corrida['comparacion']
-    conclusion(resultado, comparacion, barrido, corrida.get('barrido_a'), escenario, gemelo)
     nombre_ruta, rutas = nombres_de_rutas(gemelo, catalogo)
 
     hora_real = escenario.hora_alerta
@@ -743,17 +693,19 @@ def main():
         def visor(hora, rutas, compacto=False, lado='uno'):
             dibujar_visor(armar_visor(hora, rutas, compacto=compacto), compacto=compacto, lado=lado)
 
-        vista = st.segmented_control("Vista", ['Un mapa', 'Lado a lado'], default='Un mapa', required=True,
+        vista = st.segmented_control("Vista", ['Lado a lado', 'Un mapa'], default='Lado a lado', required=True,
                                      key='vista_visor', label_visibility='collapsed')
         if vista == 'Un mapa':
             visor(*control('uno', hora_real, 'sistema'))
         else:
             st.caption('Los dos mapas avanzan con la misma hora del reloj y se mueven juntos.')
             izq, der = st.columns(2, gap='small')
+            # por defecto: a la izquierda la alerta de menor riesgo con las rutas del sistema,
+            # a la derecha la alerta real con cada uno por su cuenta
             with izq:
-                a = control('izq', hora_real, 'propia')
+                a = control('izq', hora_mejor or hora_real, 'sistema')
             with der:
-                b = control('der', hora_mejor or hora_real, 'sistema')
+                b = control('der', hora_real, 'propia')
             datos_izq = armar_visor(*a, compacto=True, recortar=False)
             datos_der = armar_visor(*b, compacto=True, recortar=False)
             ini = min(datos_izq['ventana_natural'][0], datos_der['ventana_natural'][0])
@@ -830,9 +782,16 @@ def main():
                     st.plotly_chart(_estilo(fig, 320), width='stretch', config={'displayModeBar': False})
 
     with tab_kpi:
-        st.markdown('<p class="intro">Indicadores que muestran qué aporta el gemelo frente a que cada uno salga por su '
-                    'cuenta, con la línea base al lado de cada uno.</p>', unsafe_allow_html=True)
-        tab_kpis(corrida, escenario, info, gemelo, catalogo)
+        st.markdown(f'<p class="intro">Elige la hora de la alerta con la que se calculan los KPIs. Siempre se comparan '
+                    f'con la alerta real de las {hora_real}, con cada uno saliendo por su cuenta.</p>',
+                    unsafe_allow_html=True)
+        hora_kpi = st.selectbox("Hora de la alerta", opciones, index=opciones.index(hora_mejor or hora_real),
+                                format_func=etiqueta_hora, key=f'{escenario_nombre}_kpi_hora')
+        if comparacion:
+            kpis_por_hora(resultado_de(hora_kpi, 'sistema'), comparacion['a'], resultado, hora_kpi, hora_real,
+                          escenario, gemelo)
+        else:
+            st.info("Simula el escenario para calcular los KPIs.")
 
     limitaciones(escenario, corrida)
 

@@ -441,6 +441,12 @@ def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titu
         # recortada a ~2 km: el frente completo deja los sectores diminutos
         zona = unary_union([zona, *previos]).intersection(zona.buffer(0.02))
     x0, y0, x1, y1 = zona.bounds
+    # el raster del fuego cubre todas las isócronas, no solo las previas a la alerta: así no depende
+    # de la hora de alerta y dos mapas lado a lado muestran el mismo fuego (si no, el de alerta más
+    # temprana deja zonas con el contorno de la isócrona y sin relleno)
+    base = box(b['lon_min'], b['lat_min'], b['lon_max'], b['lat_max'])
+    zona_fuego = unary_union([zona, *(g for _, g in frentes_raw)]).intersection(base.buffer(0.02))
+    fx0, fy0, fx1, fy1 = zona_fuego.bounds
     return {
         'vista': [[y0, x0], [y1, x1]], 'cerca': [[cy0, cx0], [cy1, cx1]],
         'titulo': titulo, 'alerta': hora_alerta, 'total': total, 'amenaza': amenaza,
@@ -452,8 +458,7 @@ def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titu
         'ventana_natural': ventana_natural,
         # el fuego cubre también la vista amplia (avance antes de la alerta), no solo el bbox del gemelo
         'aluvion': datos_aluvion,
-        'fuego': fuego_para_visor(llegada, {'lat_min': min(b['lat_min'], y0), 'lat_max': max(b['lat_max'], y1),
-                                            'lon_min': min(b['lon_min'], x0), 'lon_max': max(b['lon_max'], x1)},
+        'fuego': fuego_para_visor(llegada, {'lat_min': fy0, 'lat_max': fy1, 'lon_min': fx0, 'lon_max': fx1},
                                   hora_alerta),
     }
 
