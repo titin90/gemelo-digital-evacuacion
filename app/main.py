@@ -2,6 +2,7 @@
 import json
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
@@ -12,8 +13,11 @@ from streamlit_folium import st_folium
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.amenaza.cierres import ruta_cierres, cargar_cierres, preparar_cierres
+from src.amenaza.llegada import LlegadaFuego
 from src.config.escenario import COMPORTAMIENTOS, Escenario, ConfigEscenario, _minutos
-from src.gemelo.adapter import cargar_gemelo, cargar_catalogo, construir_catalogo_simulador, DATA_DIR_CASO
+from src.gemelo.adapter import (cargar_gemelo, cargar_catalogo, construir_catalogo_simulador,
+                                DATA_DIR_CASO, ruta_llegada, llegada_por_sector,
+                                minutos_desde_alerta)
 from src.simulacion.simulador import control_salida, simular
 from src.simulacion.tramos import parse_edge_id
 
@@ -161,18 +165,23 @@ def _min_a_hora(min_dia):
     return f"{min_dia // 60:02d}:{min_dia % 60:02d}"
 
 
-def barrido_alerta(grafos, catalogo_sim, cierres, parametros, inicio, fin, paso):
+def barrido_alerta(grafos, catalogo_sim, cierres, parametros, inicio, fin, paso, horas=None):
     """Recorre las horas de alerta de inicio a fin inclusive, cada paso minutos.
 
     Para cada hora corre una simulación con una copia de parametros donde
-    hora_alerta es esa hora. Devuelve [(minutos_del_dia, total_en_riesgo)].
+    hora_alerta es esa hora. Si se pasan 'horas' ({sector: datetime | None}),
+    se recalcula llegada_fuego_sector para cada hora. Devuelve [(minutos_del_dia, total_en_riesgo)].
     """
     inicio_min = _hora_a_min(inicio)
     fin_min = _hora_a_min(fin)
     resultados = []
     for hora_min in range(inicio_min, fin_min + 1, paso):
         p = dict(parametros)
-        p['hora_alerta'] = _min_a_hora(hora_min)
+        p.pop('llegada_fuego_sector', None)
+        hora = _min_a_hora(hora_min)
+        p['hora_alerta'] = hora
+        if horas is not None:
+            p['llegada_fuego_sector'] = minutos_desde_alerta(horas, hora)
         res = simular(grafos, catalogo_sim, cierres, p, semilla=p.get('semilla', 42))
         riesgo = sum(res.get('personas_en_riesgo_por_sector', {}).values())
         resultados.append((hora_min, riesgo))
@@ -180,11 +189,17 @@ def barrido_alerta(grafos, catalogo_sim, cierres, parametros, inicio, fin, paso)
 
 
 @st.cache_data
-def _barrido_cacheado(_grafos, _catalogo, clave, cierres_json, parametros_json, inicio, fin, paso):
+def _barrido_cacheado(_grafos, _catalogo, clave, cierres_json, parametros_json, horas_json,
+                      inicio, fin, paso):
     """Barrido con caché: los grafos y el catálogo no se hashean (prefijo _)."""
     cierres = json.loads(cierres_json)
     parametros = json.loads(parametros_json)
-    return barrido_alerta(_grafos, _catalogo, cierres, parametros, inicio, fin, paso)
+    horas = None
+    if horas_json:
+        horas = {}
+        for s, iso in json.loads(horas_json).items():
+            horas[s] = datetime.fromisoformat(iso) if iso else None
+    return barrido_alerta(_grafos, _catalogo, cierres, parametros, inicio, fin, paso, horas=horas)
 
 
 def reloj_de_decision(barrido=None, escenario=None):
@@ -352,6 +367,22 @@ def main():
         catalogo_sim = None
         grafos = None
 
+    # Raster de llegada del fuego: salida previa a la alerta por distancia al fuego
+    raster_path = ruta_llegada(escenario.caso, data_dir)
+    horas = None
+    if raster_path is not None and raster_path.exists() and gemelo is not None:
+        try:
+            llegada = LlegadaFuego.cargar(raster_path)
+            horas = llegada_por_sector(gemelo, llegada,
+                                       escenario.comportamiento['distancia_salida_espontanea_m'])
+        except Exception as e:
+            st.error(f"Error cargando raster de llegada: {e}")
+            horas = None
+    if horas is not None:
+        parametros['llegada_fuego_sector'] = minutos_desde_alerta(horas, escenario.hora_alerta)
+    elif raster_path is None or not raster_path.exists():
+        st.caption("Sin raster de llegada del fuego: la salida previa a la alerta es aleatoria (−30 a −5 min).")
+
     resultado = None
     barrido = None
     barrido_segundos = None
@@ -363,10 +394,16 @@ def main():
                 st.error(f"Error en la simulación: {e}")
             t_inicio = time.time()
             try:
+                parametros_barrido = {k: v for k, v in parametros.items() if k != 'llegada_fuego_sector'}
+                horas_json = None
+                if horas is not None:
+                    horas_json = json.dumps({s: (h.isoformat() if h else None) for s, h in horas.items()},
+                                            sort_keys=True)
                 barrido = _barrido_cacheado(
                     grafos, catalogo_sim, escenario.caso,
                     json.dumps(cierres, sort_keys=True),
-                    json.dumps(parametros, sort_keys=True),
+                    json.dumps(parametros_barrido, sort_keys=True),
+                    horas_json,
                     escenario.inicio, escenario.fin, _minutos(escenario.paso),
                 )
                 barrido_segundos = time.time() - t_inicio

@@ -37,6 +37,8 @@ DEFAULT_PARAMS = {
     # metros de tramo por persona en cola; a calibrar (auto: 7,5 m por vehículo / 2,5 personas; pie: 4 personas/m² en 1 m de ancho)
     'almacenamiento_m_por_persona': {'auto': 3.0, 'pie': 0.25},
     'convergencia': {'activa': True, 'umbral_margen': 10, 'rutas_plan': 3, 'histeresis': True, 'cada_min': 1},
+    # {sector: minutos desde la alerta en que el fuego queda a la distancia de salida; None = sin datos}
+    'llegada_fuego_sector': None,
 }
 
 # Capacidad estándar por tramo (personas/min) según tipo de vía y modo
@@ -436,6 +438,7 @@ class Simulador:
         if isinstance(auto_frac, dict):
             auto_frac = auto_frac.get('auto', 0.3)
         pct_presentes = float(p.get('pct_presentes', 1.0))
+        llegada = p.get('llegada_fuego_sector')
 
         grupos = []
         sectores = self.catalogo.get('sectores', {})
@@ -452,13 +455,25 @@ class Simulador:
                     continue
                 # sale antes de la alerta: un grupo, sin ruta asignada por obedecer
                 pre = pop_modo * pct_antes
+                pre_tiempo = None
                 if pre > 0:
-                    tiempo_salida = -rng.uniform(5, 30)
+                    if llegada is None:
+                        pre_tiempo = -rng.uniform(5, 30)
+                    else:
+                        valor = llegada.get(sector_id)
+                        if isinstance(valor, (int, float)) and valor < 0:
+                            pre_tiempo = float(valor)
+                if pre_tiempo is not None:
                     ruta = self._ruta_asignada(sector_id, modo, False)
                     ruta_id = ruta.get('id', '') if ruta else ''
-                    grupos.append(Grupo(sector_id, modo, pre, tiempo_salida, False, ruta_id))
+                    grupos.append(Grupo(sector_id, modo, pre, pre_tiempo, False, ruta_id))
+                    pre_no_usado = 0.0
+                else:
+                    # Sin fuego a la distancia antes de la alerta: la población
+                    # sale con la alerta y se reparte por obediencia (D3).
+                    pre_no_usado = pre
                 # sale con la alerta: cohortes según la curva de salida
-                al = pop_modo * (1.0 - pct_antes - pct_no_sale)
+                al = pop_modo * (1.0 - pct_antes - pct_no_sale) + pre_no_usado
                 if al > 0:
                     for obedece, frac_obedece in ((True, pct_obedece), (False, 1.0 - pct_obedece)):
                         pop_al = al * frac_obedece
@@ -780,6 +795,7 @@ class Simulador:
             'balance_por_sector': balance,
             'desbordes_por_tramo': desbordes,
             'control_salida': control_salida(p),
+            'salida_previa': 'distancia_al_fuego' if p.get('llegada_fuego_sector') is not None else 'aleatoria',
             'convergencia': historial,
             'rutas_tramos': {rid: {'modo': r['modo'], 'tramos': r['tramos_ids']}
                              for rid, r in self.rutas_conv.items()},
