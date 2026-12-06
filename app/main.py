@@ -18,7 +18,9 @@ from src.amenaza.cierres import ruta_cierres, cargar_cierres, preparar_cierres
 from src.amenaza.llegada import LlegadaFuego
 from src.config.escenario import COMPORTAMIENTOS, Escenario, ConfigEscenario, _minutos
 from src.gemelo.adapter import (cargar_gemelo, cargar_catalogo, construir_catalogo_simulador,
-                                DATA_DIR_CASO, ruta_llegada, llegada_por_sector,
+                                DATA_DIR_CASO, ruta_llegada, ruta_campamentos,
+                                agregar_campamentos,
+                                llegada_por_sector,
                                 minutos_desde_alerta)
 from src.simulacion.simulador import control_salida, simular
 from src.simulacion.tramos import parse_edge_id
@@ -359,6 +361,10 @@ def conclusion(resultado, barrido, escenario, gemelo):
         else:
             tarjetas.append(_tarjeta(f"Última alerta que deja al {pct(escenario.pct_objetivo)} a salvo",
                                      "Ninguna", f"ni alertando a las {escenario.inicio}", 'aviso'))
+    if escenario.poblacion.get('campamentos_modelados'):
+        en_camp = resultado.get('personas_en_riesgo_campamentos', 0)
+        tarjetas.append(_tarjeta("En riesgo en campamentos", miles(en_camp),
+                                 f"de {miles(riesgo)} personas en riesgo", 'riesgo' if en_camp else 'bien'))
     _, decision = ruta_asignada_por_sector(resultado)
     n_sin = sum(1 for s in gemelo['sectores'] if f"{s['id']}|pie" in decision)
     tarjetas.append(_tarjeta("Sectores sin ruta con margen seguro", f"{n_sin} de {len(gemelo['sectores'])}",
@@ -378,6 +384,15 @@ def tabla_sectores(resultado, gemelo):
         filas.append({'Sector': s['nombre'], 'Personas': miles(n), 'A salvo': miles(ev.get(s['id'], 0)),
                       'En riesgo': miles(ri.get(s['id'], 0)),
                       'Población en riesgo': 100 * ri.get(s['id'], 0) / n if n else 0})
+    nombres = {s['id']: s['nombre'] for s in gemelo['sectores']}
+    for sid, n in balance.items():
+        if sid in nombres or not sid.endswith('-campamento'):
+            continue
+        n = n or 0
+        padre = sid[:-len('-campamento')]
+        filas.append({'Sector': f"{nombres.get(padre, padre)} (campamento)", 'Personas': miles(n),
+                      'A salvo': miles(ev.get(sid, 0)), 'En riesgo': miles(ri.get(sid, 0)),
+                      'Población en riesgo': 100 * ri.get(sid, 0) / n if n else 0})
     st.dataframe(filas, hide_index=True, width='stretch', column_config={
         'Población en riesgo': st.column_config.ProgressColumn(format='%.0f %%', min_value=0, max_value=100)})
 
@@ -531,6 +546,34 @@ def main():
         else:
             notas_datos.append("Sin cierres de calles para este caso: la amenaza no corta rutas.")
 
+        # Campamentos del caso (C4): subsectores con rutas del padre y comportamiento pesimista
+        path_campamentos = ruta_campamentos(escenario.caso, data_dir)
+        datos_campamentos = None
+        if path_campamentos is not None and path_campamentos.exists():
+            try:
+                datos_campamentos = json.loads(path_campamentos.read_text(encoding='utf-8'))
+            except Exception as e:
+                st.error(f"Error cargando campamentos: {e}")
+                datos_campamentos = None
+        if datos_campamentos is not None:
+            try:
+                gemelo_json = json.loads((data_dir / 'gemelo.json').read_text(encoding='utf-8'))
+                sectores_ids = {s['id'] for s in gemelo_json.get('sectores', [])}
+            except Exception:
+                sectores_ids = set()
+            personas_por_sector = datos_campamentos.get('personas_por_sector') or {}
+            ignorados = [sid for sid, personas in personas_por_sector.items()
+                         if personas > 0 and sid not in sectores_ids]
+            modeladas = sum(personas for sid, personas in personas_por_sector.items()
+                            if personas > 0 and sid in sectores_ids)
+            notas_datos.append(f"Campamentos: {miles(modeladas)} personas, con el perfil "
+                               f"{escenario.comportamiento.get('campamentos_comportamiento', 'pesimista')}.")
+            if ignorados:
+                notas_datos.append(f"Sectores de campamentos que no están en el gemelo: {', '.join(ignorados)}.")
+            sin_dato = datos_campamentos.get('sin_dato') or []
+            if sin_dato:
+                notas_datos.append(f"{len(sin_dato)} campamentos sin dato de población quedan en 0.")
+
         parametros = escenario.parametros_simulacion(semilla=42)
         control = control_salida(parametros)
         if not control["cumple"]:
@@ -549,6 +592,16 @@ def main():
     except Exception as e:
         gemelo = catalogo = catalogo_sim = grafos = None
         st.error(f"Error cargando datos: {e}")
+
+    # Campamentos como subsectores: las personas se modelan aparte y el padre no cambia
+    if datos_campamentos is not None and gemelo is not None and catalogo_sim is not None:
+        catalogo_sim, ignorados = agregar_campamentos(
+            catalogo_sim, datos_campamentos.get('personas_por_sector') or {},
+            gemelo.get('poblacion', {}).get('fuente'))
+        escenario.poblacion['campamentos_modelados'] = True
+        ids_nuevos = [sid for sid, s in catalogo_sim['sectores'].items()
+                      if isinstance(s, dict) and s.get('campamento')]
+        parametros = escenario.parametros_simulacion(subsectores_campamento=ids_nuevos)
 
     raster_path = ruta_llegada(escenario.caso, data_dir)
     horas = None
