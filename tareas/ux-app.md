@@ -74,18 +74,24 @@ fig_a, fig_b = figuras_lado_a_lado(comp)  # mismos ejes
 
 `simular_con_serie` registra el % evacuado y en riesgo por minuto con una subclase de `Simulador`, sin tocar `simulador.py`. Depende de `_inicializar_grupos` y `_mover_grupo`: si cambian de firma, avisar. Si el simulador agrega la serie a su resultado, esta subclase sobra.
 
+## Mapa animado (`src/visor/`)
+
+`python -m src.visor.mapa --alerta 18:00 --salida data/visor_vina_2024.html` simula y genera una página autónoma con slider y ▶: frente del fuego, calles cerradas, personas en cada tramo, rutas asignadas por sector y contadores. Para la app: `st.components.v1.html(html_visor(datos), height=720)`.
+
+`src/visor/registro.py` registra el estado por minuto observando `_paquetes` del simulador, sin tocar `simulador.py`. Si el bucle de `simular` cambia y la serie deja de calzar con los totales, falla con un error. Si A prefiere, el simulador puede entregar la serie directamente y este archivo sobra.
+
 ## Observaciones del motor (para A)
 
-Con la población real (11.676 personas, sectores N, N2, NE y SO), pendiente del DEM, sin sumideros en la zona quemada y con los cierres GOES:
+Con la población real (11.676 personas), la convergencia de A0 y los cierres desde las isócronas (A2):
 
-| Alerta | En riesgo | Evacuadas |
+| Alerta | En riesgo (isócronas) | En riesgo (GOES, antes) |
 | --- | --- | --- |
-| 17:40 | 7.928 | 3.164 |
-| 18:00 | 9.218 | 1.874 |
-| 18:37 | 10.329 | 764 |
+| 17:40 | 17 % | 51 % |
+| 18:00 | 37 % | 73 % |
+| 18:15 | 54 % | 82 % |
+| 18:37 | 72 % | 92 % |
 
-- Con alerta a las 17:40 igual queda 68 % en riesgo. La razón principal son los cierres: `cierres_vina_2024.json` (GOES, píxel de ~2 km) cierra casi todo el cerro de golpe hacia las 18:20, mientras que las isócronas de C1 muestran el frente entrando a la zona entre 18:40 y 19:00 desde el sur. Propuesta: que A2 genere los cierres desde las isócronas (ver `flujo-C.md`, C1).
-- Los sumideros del sur (Ruta 64, Camino Troncal, Camino El Olivar, Los Carrera) quedaban en el borde de la zona quemada: ahora el gemelo los descarta (perímetro + 100 m). Quedan 4, al norte y al poniente.
-- `tiempo_evacuacion` queda fijo en 61 min desde 18:00.
-- Hoy la ruta «del sistema» es `rutas[0]` del sector: la comparación sale peor que «todos por la más rápida» hasta que entre la convergencia (A0).
-- El aluvión ya tiene datos en `data/aluvion_2026/` (2 sectores, 534 cierres entre 16:50 y 17:01). Con alerta a las 16:40 quedan ~2.850 en riesgo.
+Decisión: los cierres salen de las isócronas (A2). GOES (`data/cierres_goes_vina_2024.json`) queda como contraste: su píxel de ~2 km cierra casi todo el cerro de golpe a las 18:20.
+
+- **La convergencia descarta todas las rutas con datos reales** desde el minuto 0 con alerta a las 18:00: los 4 sectores quedan en decisión humana todo el tiempo. El margen se mide para el último en salir (~55 min después de la alerta) y el fuego corta las rutas a los ~57 min, porque el cerro mismo se quema. Propuesta: si ninguna ruta pasa el umbral, asignar igual la de mayor margen y marcar el sector para decisión humana, en vez de no asignar. O medir el margen para el percentil 90 de la salida.
+- Una corrida tarda hasta 3 s con las isócronas: el barrido completo (13 horas) ronda 25 s; conviene cachearlo.
