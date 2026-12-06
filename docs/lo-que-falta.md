@@ -68,16 +68,20 @@ Lo que **no** está listo: ningún dato de entrada del modelo. Los seis bloquean
 **Qué falta:** personas por manzana en los 4 sectores.
 
 **Estado:**
-- **Censo 2024** — existe (censo2024.ine.gob.cl, población censada 18.480.432). La data por manzana menciona "60 indicadores, 189 variables, a nivel de manzana urbana, entidad rural, zona urbana y localidad rural", pero **no hay descarga CSV/GeoJSON directa**: el dashboard es Power BI (`api.w.org`) y el visualizador (visualizador.ine.gob.cl) es una app ArcGIS Experience. El único link de descarga es un PDF de síntesis.
-- **Censo 2017** — no verificado (el doc lo menciona como plan B).
-- **Edificios OSM × 3,5** — verificado como camino: contar edificios en la zona (vía Overpass o Geofabrik) y multiplicar por 3,5 personas/vivienda.
+- **Censo 2024 — SÍ descargable vía JSON directo** (verificado 2026-12-06):
+  - Índice de manzanas por comuna: `https://visualizador.ine.gob.cl/Datos_Procesados/indicadores_finos/manzana_index/{CUT}.json` (Viña del Mar CUT 5109, 4055 manzanas, todas URBANO)
+  - Datos de una manzana: `https://visualizador.ine.gob.cl/Datos_Procesados/indicadores_finos/manzana/{CUT}/{naturalId}.json` (arreglo posicional con 409 campos; zip con `schemas.json` → `n_per`, `n_hog`, `n_vp`, `dens_per`, `prom_edad`)
+  - Esquema: `https://visualizador.ine.gob.cl/Datos_Procesados/indicadores_finos/schemas.json` (409 campos)
+  - **Limitación:** el índice no tiene coordenadas — para mapear manzanas al polígono hace falta el PMTiles (1.76 GB, no parseado) o usar el visualizador interactivo
+- **Censo 2017 — NO descargable** (resultados inaccesibles, Redatam roto)
+- **Edificios OSM × 3,5** — verificado vía `api.openstreetmap.org/api/0.6/map?bbox=...`: 442 building ways (415 residenciales) en bbox de El Olivar (~4.1 km²). ~1.458 personas estimadas.
 
 **Alternativas:**
-1. **Censo 2024 vía dashboard** — usar la app web (Power BI / ArcGIS) para leer la población por manzana manualmente. No automatizable.
-2. **Edificios OSM × 3,5** (recomendado) — contar edificios en el polígono y multiplicar. Simple, sin clave, declarable como supuesto.
-3. **Censo 2017** — si hay descarga descargable (datos.gob.cl), usarla.
+1. **Censo 2024 vía JSON directo** (recomendado) — datos reales censales por manzana, scriptable. Limitación: sin coordenadas en el índice; la geometría requiere PMTiles (1.76 GB) o el visualizador interactivo.
+2. **Edificios OSM × 3,5** (respaldo) — contar edificios en el polígono y multiplicar. Simple, sin clave, declarable como supuesto.
+3. **Censo 2017** — NO descargable (descartado).
 
-**Recomendación:** Edificios OSM × 3,5. Declarar como supuesto.
+**Recomendación:** Censo 2024 vía JSON directo. Edificios × 3,5 como respaldo si no se puede mapear la geometría.
 
 ---
 
