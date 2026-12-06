@@ -65,6 +65,16 @@ def minutos_desde_alerta(horas_por_sector, hora_alerta):
 - `parametros` que va al barrido **no** debe llevar `llegada_fuego_sector` fijo de la corrida simple: el barrido lo recalcula.
 - Si no existe el archivo, no pases nada (queda `None`) y muestra `st.caption("Sin raster de llegada del fuego: la salida previa a la alerta es aleatoria (−30 a −5 min).")`.
 
+### 4. Corrección (segunda vuelta): el grupo sensible al fuego reacciona a lo que ocurra primero
+
+Con la primera versión, si el fuego queda a la distancia **en el minuto de la alerta o después** (`valor ≥ 0`), el grupo `pre` pasaba entero a la curva de salida y podía salir hasta 50 min después de ver el fuego. Resultado: en el reloj de decisión el riesgo **bajaba** al retrasar la alerta (con fuego sintético: 1.131 con alerta a las 18:20 y 984 a las 18:30).
+
+Regla nueva: esas personas siguen sumándose a las que salen con la alerta y se reparten por obediencia, pero **cada cohorte de esa parte sale en `min(τ_k, valor)`**: nadie del grupo sensible al fuego espera más allá del minuto en que ve el fuego.
+
+- Usa los **mismos** `τ_k` de `_tiempos_salida` que la cohorte base (no sortees de nuevo).
+- Si `τ_k ≤ valor`, o si `valor` es `None` o falta: un solo `Grupo` con la base y la parte `pre` juntas, como hoy. Si `τ_k > valor`: dos grupos, uno con la base en `τ_k` y otro con la parte `pre` en `valor`.
+- Sin datos (`llegada_fuego_sector` es `None`) y con `valor` `None`, el resultado es idéntico al de la primera versión.
+
 ## Tests (`tests/test_salida_espontanea.py`)
 
 Reutiliza `_grafo_pequeno`, `_catalogo_pequeno` y `_parametros` de `tests/test_simulacion.py`, con `pct_sale_antes=0.2` y `pct_no_sale=0.0`.
@@ -77,6 +87,7 @@ Reutiliza `_grafo_pequeno`, `_catalogo_pequeno` y `_parametros` de `tests/test_s
 5. `minutos_desde_alerta({'s1': datetime(2024, 2, 2, 18, 17, tzinfo=timezone(timedelta(hours=-3))), 's2': None}, '18:37')` da `{'s1': -20.0, 's2': None}`.
 6. `llegada_por_sector` con un `LlegadaFuego` de prueba: importa `_standard` de `tests/test_llegada.py` (isócronas cuadradas de 200/600/1000 m alrededor de `C`) y construye la grilla con `LlegadaFuego.desde_isocronas`. Un sector con centro en `C` (convertido a `[lat, lon]`) con radio 1000 devuelve un `datetime` de 18:00; uno en `C + (3000, 0)` con radio 1000 devuelve `None`.
 7. `ruta_llegada('vina_2024', 'data')` termina en `llegada_vina_2024.npz`; `ruta_llegada('aluvion_2026')` es `None`.
+8. (Corrección) Dos corridas con la misma semilla, `pct_sale_antes=0.2`, `pct_no_sale=0.0`: una con `{'s1': None}` y otra con `{'s1': 15}`. En la segunda: (a) la población con `tiempo_salida > 15` es exactamente el **80 %** de la población con `tiempo_salida > 15` de la primera (`pytest.approx`): la parte `pre` de esas cohortes salió en el minuto 15; (b) la población total sigue siendo 100; (c) ningún grupo tiene `tiempo_salida < 0`.
 
 ## Criterios de aceptación
 
