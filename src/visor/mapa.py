@@ -6,9 +6,13 @@ navegador o se embebe en Streamlit con `st.components.v1.html(html, height=...)`
     python -m src.visor.mapa --alerta 18:00 --salida data/visor_vina_2024.html
 """
 import argparse
+import base64
 import json
+import math
 from pathlib import Path
 
+import numpy as np
+import pyproj
 from shapely import wkt
 from shapely.geometry import LineString, shape
 
@@ -16,6 +20,49 @@ from src.simulacion.tramos import parse_edge_id, par
 
 PLANTILLA = Path(__file__).with_name('plantilla.html')
 COLORES_SECTOR = ['#2563eb', '#7c3aed', '#0d9488', '#db2777', '#475569', '#0891b2']
+
+_TRANSFORM_IN = pyproj.Transformer.from_crs('EPSG:4326', 'EPSG:32719', always_xy=True)
+
+
+def fuego_para_visor(llegada, bbox, hora_alerta, paso_grados=0.0002, margen_grados=0.003):
+    """Raster de llegada del fuego como grilla regular lat/lon para el visor.
+
+    Devuelve {'bounds': [[lat_sur, lon_oeste], [lat_norte, lon_este]], 'w': columnas,
+    'h': filas, 'datos': base64 de int16 little-endian en décimas de minuto}, o None si
+    llegada es None o ninguna celda tiene fuego. Fila 0 = latitud máxima (norte).
+    """
+    if llegada is None:
+        return None
+    lat_min = bbox['lat_min'] - margen_grados
+    lat_max = bbox['lat_max'] + margen_grados
+    lon_min = bbox['lon_min'] - margen_grados
+    lon_max = bbox['lon_max'] + margen_grados
+    paso_lat = paso_grados
+    paso_lon = paso_grados * 1.2   # ~22 m en ambos ejes a esta latitud
+    h = int(math.ceil((lat_max - lat_min) / paso_lat))
+    w = int(math.ceil((lon_max - lon_min) / paso_lon))
+    lat_centers = lat_max - (np.arange(h) + 0.5) * paso_lat
+    lon_centers = lon_min + (np.arange(w) + 0.5) * paso_lon
+    lons, lats = np.meshgrid(lon_centers, lat_centers)
+    x, y = _TRANSFORM_IN.transform(lons.ravel(), lats.ravel())
+    col = np.floor((x - llegada.x0) / llegada.celda).astype(int).reshape(h, w)
+    fila = np.floor((y - llegada.y0) / llegada.celda).astype(int).reshape(h, w)
+    nx, ny = llegada.nx, llegada.ny
+    valido = (col >= 0) & (col < nx) & (fila >= 0) & (fila < ny)
+    minutos = np.full((h, w), np.nan, dtype=np.float32)
+    minutos[valido] = llegada.minutos[fila[valido], col[valido]]
+    hh, mm = map(int, hora_alerta.split(':'))
+    alerta = llegada.t_ref.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    delta = (llegada.t_ref - alerta).total_seconds() / 60.0
+    minutos = minutos + delta
+    valido = np.isfinite(minutos)
+    if not valido.any():
+        return None
+    codificados = np.full((h, w), 32767, dtype=np.int32)
+    codificados[valido] = np.clip(np.round(minutos[valido] * 10), -32000, 32000)
+    codificados = codificados.astype('<i2')
+    b64 = base64.b64encode(codificados.tobytes(order='C')).decode('ascii')
+    return {'bounds': [[lat_min, lon_min], [lat_max, lon_max]], 'w': w, 'h': h, 'datos': b64}
 
 
 def _minutos_desde(iso, hora_alerta):
@@ -77,7 +124,8 @@ class _Tramos:
         return None
 
 
-def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titulo='', amenaza='el fuego'):
+def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titulo='', amenaza='el fuego',
+                llegada=None):
     """Todo lo que la página necesita, en un dict serializable."""
     tramos = _Tramos(grafos)
 
@@ -148,6 +196,7 @@ def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titu
         'tramos': tramos.geoms, 'cierre': {str(k): round(v, 1) for k, v in cierre.items()},
         'cuadros': cuadros, 'rutas': rutas, 'plan': plan, 'tt': tt,
         'sectores': sectores, 'destinos': destinos, 'frentes': frentes,
+        'fuego': fuego_para_visor(llegada, gemelo['bbox'], hora_alerta),
     }
 
 
@@ -166,6 +215,8 @@ def main():
     ap.add_argument('--data-dir', default='data')
     ap.add_argument('--cierres', default='cierres_vina_2024.json')
     ap.add_argument('--isocronas', default='insumos/isocronas_2024.geojson')
+    ap.add_argument('--raster', default='data/llegada_vina_2024.npz',
+                    help='Raster de llegada del fuego (.npz); si no existe, se ignora')
     ap.add_argument('--alerta', help='HH:MM; por defecto la del escenario')
     ap.add_argument('--comportamiento', default='base')
     ap.add_argument('--salida', default='data/visor_vina_2024.html')
@@ -182,8 +233,14 @@ def main():
     grafos = {'auto': Ga, 'pie': Gp}
     resultado = simular_registrado(grafos, catalogo, cierres, esc.parametros_simulacion(semilla=42), semilla=42)
     iso = json.loads(Path(args.isocronas).read_text(encoding='utf-8')) if Path(args.isocronas).exists() else {}
+    raster_path = Path(args.raster)
+    llegada = None
+    if raster_path.exists():
+        from src.amenaza.llegada import LlegadaFuego
+        llegada = LlegadaFuego.cargar(raster_path)
     datos = datos_visor(gemelo, grafos, resultado, cierres, iso, esc.hora_alerta,
-                        titulo=f'{args.escenario} · alerta {esc.hora_alerta} · comportamiento {args.comportamiento}')
+                        titulo=f'{args.escenario} · alerta {esc.hora_alerta} · comportamiento {args.comportamiento}',
+                        llegada=llegada)
     Path(args.salida).write_text(html_visor(datos), encoding='utf-8')
     print(f'{args.salida}: {len(datos["cuadros"])} minutos, {len(datos["tramos"])} tramos')
 

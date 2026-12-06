@@ -49,6 +49,7 @@
   .evento span { color:var(--mut); }
   .nota { color:var(--mut); font-size:12px; margin-top:16px; border-top:1px solid var(--line); padding-top:10px; }
   .leaflet-tooltip { font:12px 'IBM Plex Sans', system-ui, sans-serif; }
+  .fuego-img { image-rendering: auto; }
 </style>
 </head>
 <body>
@@ -78,6 +79,7 @@
     <h2>Simbología</h2>
     <div class="ley" id="ley">
       <div id="ley-frente"><span class="lin" style="background:#ef4444;opacity:.55"></span>Avance de la amenaza</div>
+      <div id="ley-isoc" style="display:none"><span class="lin" style="background:none;border-top:1px dashed #b91c1c;opacity:.6;height:0;border-radius:0"></span>Isócrona registrada (contorno)</div>
       <div><span class="lin" style="background:#1f2937"></span>Calle cerrada</div>
       <div><span class="lin" style="background:linear-gradient(90deg,#fcd34d,#d97706,#7f1d1d)"></span>Personas en la calle (grosor = cantidad)</div>
       <div><span class="lin" style="background:#2563eb;opacity:.35;height:7px"></span>Ruta asignada (color del sector)</div>
@@ -109,7 +111,12 @@ const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion:
 
 document.getElementById('titulo').textContent = D.titulo;
 document.getElementById('lbl-ri').textContent = `En riesgo (los alcanzó ${amenaza})`;
-if (!D.frentes.length) document.getElementById('ley-frente').remove();
+if (D.fuego) {
+  document.getElementById('ley-frente').innerHTML = '<span class="lin" style="background:linear-gradient(90deg,#ef4444,#7f1d1d)"></span>Fuego (avance continuo, interpolado entre isócronas)';
+  if (D.frentes.length) document.getElementById('ley-isoc').style.display = 'flex';
+} else if (!D.frentes.length) {
+  document.getElementById('ley-frente').remove();
+}
 
 const map = L.map('mapa', { preferCanvas: true, zoomControl: true });
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19, opacity: .5 }).addTo(map);
@@ -127,6 +134,48 @@ new ResizeObserver(() => {
   if (!encuadrado) { map.fitBounds(D.bbox, { padding: [20, 20] }); encuadrado = true; refrescarCache(); limpiarCanvas(); }
 }).observe(document.getElementById('mapa'));
 const lienzo = L.canvas({ padding: .5 });
+
+// Fuego continuo: imagen desde el raster de llegada (si el visor tiene raster)
+let fuegoCanvas = null, fuegoOverlay = null, fuegoData = null, ctxFuego = null, ultimoTauFuego = null;
+function dibujarFuego(tau) {
+  const w = D.fuego.w, h = D.fuego.h;
+  const img = ctxFuego.createImageData(w, h);
+  const data = img.data;
+  const tauDec = tau * 10;
+  for (let i = 0, p = 0; i < w * h; i++, p += 4) {
+    const a = fuegoData[i];
+    if (a === 32767) continue;
+    const antiguedad = tauDec - a;   // décimas de minuto desde que llegó el fuego
+    if (antiguedad < 0) continue;   // a > tau: transparente
+    if (antiguedad < 20) {          // últimos 2 min
+      data[p] = 249; data[p + 1] = 115; data[p + 2] = 22; data[p + 3] = Math.round(0.85 * 255);
+    } else if (antiguedad < 100) {  // frente activo (tau − 10 < a ≤ tau)
+      const alfa = 0.75 - 0.003 * antiguedad;
+      data[p] = 239; data[p + 1] = 68; data[p + 2] = 68; data[p + 3] = Math.round(alfa * 255);
+    } else {                         // quemado (a ≤ tau − 10)
+      data[p] = 127; data[p + 1] = 29; data[p + 2] = 29; data[p + 3] = Math.round(0.30 * 255);
+    }
+  }
+  ctxFuego.putImageData(img, 0, 0);
+}
+if (D.fuego) {
+  const bin = atob(D.fuego.datos);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const dv = new DataView(bytes.buffer);
+  const nCeldas = D.fuego.w * D.fuego.h;
+  fuegoData = new Int16Array(nCeldas);
+  for (let i = 0; i < nCeldas; i++) fuegoData[i] = dv.getInt16(i * 2, true);
+  fuegoCanvas = document.createElement('canvas');
+  fuegoCanvas.width = D.fuego.w;
+  fuegoCanvas.height = D.fuego.h;
+  ctxFuego = fuegoCanvas.getContext('2d');
+  dibujarFuego(0);
+  fuegoOverlay = L.imageOverlay(fuegoCanvas.toDataURL(), D.fuego.bounds, {
+    opacity: 1, interactive: false, pane: 'overlayPane', zIndex: 0, className: 'fuego-img',
+  }).addTo(map);
+  if (fuegoOverlay._image) fuegoOverlay._image.style.zIndex = '0';
+}
 
 // Partículas de flujo: canvas superpuesto al mapa. La posición avanza con un reloj propio
 // (performance.now()), no con el tiempo simulado: muestran sentido y velocidad relativa.
@@ -302,8 +351,11 @@ D.sectores.forEach(s => {
 });
 
 // Amenaza: un polígono por frente, visible cuando su hora ya pasó
-const capasFrente = D.frentes.map(f => L.geoJSON(f.geom, { style: { color: '#b91c1c', weight: 1.5, fillColor: '#ef4444', fillOpacity: .2 } })
-  .bindTooltip(`Frente de las ${f.hora}`));
+const estiloFrente = D.fuego
+  ? { color: '#b91c1c', weight: 1, dashArray: '3 4', opacity: .6, fill: false }
+  : { color: '#b91c1c', weight: 1.5, fillColor: '#ef4444', fillOpacity: .2 };
+const capasFrente = D.frentes.map(f => L.geoJSON(f.geom, { style: estiloFrente })
+  .bindTooltip(D.fuego ? `Frente registrado de las ${f.hora}` : `Frente de las ${f.hora}`));
 
 const capaRutas = L.layerGroup().addTo(map);
 
@@ -464,6 +516,11 @@ function mostrar(t) {
   dibujarCierres(tau);
   dibujarGente(ocSuavizada(tau));
   dibujarPlan(tau);
+  if (fuegoData && (ultimoTauFuego === null || Math.abs(tau - ultimoTauFuego) >= 0.1)) {
+    ultimoTauFuego = tau;
+    dibujarFuego(tau);
+    fuegoOverlay.setUrl(fuegoCanvas.toDataURL());
+  }
   if (hayFlujo && !REDUCED && hayFlujoEnCuadro()) iniciarLoopParticulas();
   else { pararLoopParticulas(); limpiarCanvas(); }
 }
