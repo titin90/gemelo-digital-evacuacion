@@ -36,10 +36,11 @@ Las cifras son *personas en riesgo bajo supuestos declarados*, no víctimas. Tod
 | Pestaña | Contenido |
 | --- | --- |
 | Cabecera | La conclusión en una frase, y tarjetas con el riesgo por su cuenta, el riesgo con rutas, la peor cola, la mejor hora, los campamentos y los sectores sin ruta segura. |
-| **Evacuación minuto a minuto** | El visor Leaflet. Cada punto son 10 residentes. Muestra el avance continuo de la amenaza, las calles cortadas, los flujos por calle y una línea de tiempo con los hitos. «Ver el relato» recorre los momentos clave. La vista **lado a lado** sincroniza dos variantes por hora de reloj, por ejemplo 18:37 por su cuenta frente a 17:40 con rutas. |
+| **Evacuación minuto a minuto** | El visor Leaflet. Cada punto son 10 residentes. Muestra el avance continuo de la amenaza, las calles cortadas, los flujos por calle y una línea de tiempo con los hitos. «Ver el relato» recorre los momentos clave. La vista **lado a lado** (la de partida) sincroniza dos variantes por hora de reloj, por ejemplo 18:37 por su cuenta frente a 17:40 con rutas. |
 | **Impacto de las rutas** | El reloj de decisión: el riesgo según la hora de alerta, con y sin rutas, y la comparación por sector. |
 | **Rutas y congestión** | El plan de rutas paso a paso, saltando entre los minutos en que cambia. Muestra qué ruta se reasigna, por qué (margen) y qué calles ya cortó la amenaza. |
 | **Mensajes SAE** | Un mensaje por sector, de 90 caracteres como máximo, sin tildes y con la ruta concreta. |
+| **KPIs** | Los indicadores de valor agregado para la hora de alerta que se elija, siempre comparados con la alerta real y cada uno por su cuenta. Se pueden descargar en JSON. |
 
 Todos los supuestos se editan en el panel izquierdo: salida antes de la alerta, no evacúan, obediencia, proporción en auto, curva de demora, distancia de salida espontánea, margen mínimo, rutas por sector, presentes y adelanto de la amenaza. Al volver a simular, se recalcula todo.
 
