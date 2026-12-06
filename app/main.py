@@ -82,13 +82,13 @@ def cargar_caso(data_dir):
 
 
 @st.cache_resource(show_spinner=False)
-def horas_llegada(raster_path, _gemelo, caso, distancia_m):
-    return llegada_por_sector(_gemelo, LlegadaFuego.cargar(raster_path), distancia_m)
+def cargar_llegada(raster_path):
+    return LlegadaFuego.cargar(raster_path)
 
 
 @st.cache_resource(show_spinner=False)
-def cargar_raster(ruta_texto):
-    return LlegadaFuego.cargar(ruta_texto)
+def horas_llegada(raster_path, _gemelo, caso, distancia_m):
+    return llegada_por_sector(_gemelo, LlegadaFuego.cargar(raster_path), distancia_m)
 
 
 # ---------- Mapa de rutas (folium) ----------
@@ -287,12 +287,16 @@ def grafico_alerta(barrido, escenario, total, etiqueta_alerta):
 
 # ---------- Bloques de la página ----------
 
-def encabezado(info, gemelo, escenario):
+def encabezado(info, gemelo, escenario, campamentos=0):
     datos = ''
     if gemelo:
         puntos = sum(1 for d in gemelo['destinos'] if d.get('tipo') != 'sumidero')
         residentes = sum(s['poblacion'] for s in gemelo['sectores'])
-        for etiqueta, valor in (('Residentes (Censo 2017)', miles(residentes)),
+        etiqueta_pob = 'Residentes (Censo 2017)'
+        if campamentos:
+            residentes += campamentos
+            etiqueta_pob = f'Residentes (censo y {miles(campamentos)} en campamentos)'
+        for etiqueta, valor in ((etiqueta_pob, miles(residentes)),
                                 ('Sectores de evacuación', len(gemelo['sectores'])),
                                 ('Puntos de encuentro', puntos),
                                 (info['etiqueta_alerta'], escenario.hora_alerta)):
@@ -628,7 +632,12 @@ def main():
             for n in notas_datos:
                 st.caption(n)
 
-    encabezado(info, gemelo, escenario)
+    campamentos = 0
+    if datos_campamentos is not None and gemelo is not None:
+        ids = {s['id'] for s in gemelo['sectores']}
+        campamentos = sum(n for sid, n in (datos_campamentos.get('personas_por_sector') or {}).items()
+                          if n > 0 and sid in ids)
+    encabezado(info, gemelo, escenario, campamentos)
 
     firma = json.dumps([escenario_nombre, comportamiento, pct_presentes, adelantar])
     if run and grafos:
@@ -685,23 +694,18 @@ def main():
         tabla_sectores(resultado, gemelo)
 
     with tab_anim:
-        st.markdown(f'<p class="intro">Reproduce la evacuación con la alerta de las {escenario.hora_alerta}: '
-                    'avance de la amenaza, calles que se cierran, personas en cada calle y rutas que el '
-                    'sistema asigna a cada sector.</p>', unsafe_allow_html=True)
+        st.markdown(f'<p class="intro">Qué le pasa a cada residente con la alerta de las {escenario.hora_alerta}. '
+                    'Presiona <b>Ver el relato</b> para recorrer los momentos clave, o mueve la línea de tiempo.</p>',
+                    unsafe_allow_html=True)
         iso_path = REPO_ROOT / ISOCRONAS_CASO.get(escenario.caso, '')
         isocronas = (json.loads(iso_path.read_text(encoding='utf-8'))
                      if escenario.caso in ISOCRONAS_CASO and iso_path.exists() else {})
-        raster_visor = ruta_llegada(escenario.caso, data_dir)
-        llegada = None
-        if raster_visor is not None and raster_visor.exists():
-            try:
-                llegada = cargar_raster(str(raster_visor))
-            except Exception as e:
-                st.error(f"Error cargando el raster de llegada: {e}")
+        llegada = (cargar_llegada(str(raster_path))
+                   if raster_path is not None and raster_path.exists() else None)
         datos = datos_visor(gemelo, grafos, resultado, corrida['cierres'], isocronas, escenario.hora_alerta,
-                            titulo=f"{info['titulo']} · perfil {corrida['comportamiento']}", amenaza=info['amenaza'],
-                            llegada=llegada)
-        st.iframe(html_visor(datos), height=700)
+                            titulo=f"{info['titulo']} · alerta {escenario.hora_alerta}", amenaza=info['amenaza'],
+                            data_dir=data_dir, llegada=llegada)
+        st.iframe(html_visor(datos), height=720)
 
     with tab_rutas:
         st.markdown('<p class="intro">El sistema reparte a cada sector entre las rutas que conservan margen antes '
