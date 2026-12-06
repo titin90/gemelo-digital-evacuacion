@@ -1,4 +1,5 @@
 """Visor: serie minuto a minuto y datos del mapa animado."""
+import base64
 import json
 import sys
 from pathlib import Path
@@ -6,10 +7,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import networkx as nx
+import numpy as np
 import pytest
 
+from src.amenaza.llegada import LlegadaFuego
 from src.simulacion.simulador import Simulador, simular
-from src.visor.mapa import _Tramos, datos_visor, html_visor
+from src.visor.mapa import _Tramos, datos_visor, fuego_para_visor, html_visor
 from src.visor.registro import simular_registrado
 
 
@@ -79,6 +82,91 @@ def _gemelo():
                       'polygon': 'POLYGON ((-71.51 -33.04, -71.47 -33.04, -71.47 -33.02, -71.51 -33.02, -71.51 -33.04))'}],
         'destinos': [{'id': 'd1', 'nombre': 'Plaza', 'lat': -33.03, 'lon': -71.48, 'capacidad': 1000}],
     }
+
+
+def _bbox_alrededor_de(lon_c, lat_c, margen=0.012):
+    return {'lat_min': lat_c - margen, 'lat_max': lat_c + margen,
+            'lon_min': lon_c - margen, 'lon_max': lon_c + margen}
+
+
+def _llegada_standard(tmp_path):
+    """LlegadaFuego desde las isócronas sintéticas de tests/test_llegada.py."""
+    from tests.test_llegada import _standard, C, _metric_to_lonlat
+    isocronas, perimetro = _standard(tmp_path)
+    llegada = LlegadaFuego.desde_isocronas(isocronas, perimetro)
+    lon_c, lat_c = _metric_to_lonlat(*C)
+    return llegada, lon_c, lat_c
+
+
+def _celda_valor(res, bbox, lat, lon, paso_grados=0.0002, margen_grados=0.003):
+    """Valor del raster codificado en la celda que contiene (lat, lon)."""
+    paso_lat = paso_grados
+    paso_lon = paso_grados * 1.2
+    lat_max = bbox['lat_max'] + margen_grados
+    lon_min = bbox['lon_min'] - margen_grados
+    row = int((lat_max - lat) / paso_lat)
+    col = int((lon - lon_min) / paso_lon)
+    datos = np.frombuffer(base64.b64decode(res['datos']), dtype='<i2').reshape(res['h'], res['w'])
+    return int(datos[row, col])
+
+
+def test_fuego_grilla_y_valores(tmp_path):
+    from tests.test_llegada import C, _metric_to_lonlat
+    llegada, lon_c, lat_c = _llegada_standard(tmp_path)
+    bbox = _bbox_alrededor_de(lon_c, lat_c)
+    res = fuego_para_visor(llegada, bbox, '18:00')
+    assert res is not None
+    datos = np.frombuffer(base64.b64decode(res['datos']), dtype='<i2').reshape(res['h'], res['w'])
+    assert datos.shape == (res['h'], res['w'])
+    assert abs(_celda_valor(res, bbox, lat_c, lon_c)) <= 10
+    lon_400, lat_400 = _metric_to_lonlat(C[0] + 400, C[1])
+    assert abs(_celda_valor(res, bbox, lat_400, lon_400) - 100) <= 15
+    assert _celda_valor(res, bbox, bbox['lat_max'], bbox['lon_max']) == 32767
+
+
+def test_fuego_alerta_desplazada(tmp_path):
+    llegada, lon_c, lat_c = _llegada_standard(tmp_path)
+    bbox = _bbox_alrededor_de(lon_c, lat_c)
+    res = fuego_para_visor(llegada, bbox, '18:20')
+    assert res is not None
+    assert abs(_celda_valor(res, bbox, lat_c, lon_c) + 200) <= 10
+
+
+def test_fuego_sin_raster():
+    assert fuego_para_visor(None, {'lat_min': 0, 'lat_max': 0.01,
+                                  'lon_min': 0, 'lon_max': 0.01}, '18:00') is None
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    res = simular_registrado(grafos, _catalogo(), CIERRES, PARAMS, semilla=3)
+    d = datos_visor(_gemelo(), grafos, res, CIERRES, {}, '18:00')
+    assert d['fuego'] is None
+
+
+def test_javascript_valido_con_fuego(tmp_path):
+    import os
+    import re
+    import shutil
+    import subprocess
+    import tempfile
+
+    llegada, lon_c, lat_c = _llegada_standard(tmp_path)
+    gemelo = _gemelo()
+    gemelo['bbox'] = _bbox_alrededor_de(lon_c, lat_c)
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    res = simular_registrado(grafos, _catalogo(), CIERRES, PARAMS, semilla=3)
+    d = datos_visor(gemelo, grafos, res, CIERRES, {}, '18:00', llegada=llegada)
+    assert d['fuego'] is not None
+    html = html_visor(d)
+    m = re.search(r'<script>([\s\S]*?)</script>', html)
+    assert m
+    if shutil.which('node') is None:
+        pytest.skip('node no disponible')
+    with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as f:
+        f.write(m.group(1))
+        path = f.name
+    try:
+        subprocess.run(['node', '--check', path], check=True, capture_output=True)
+    finally:
+        os.unlink(path)
 
 
 def test_flujo_cuadra_con_la_ocupacion():

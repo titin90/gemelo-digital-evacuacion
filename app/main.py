@@ -86,6 +86,11 @@ def horas_llegada(raster_path, _gemelo, caso, distancia_m):
     return llegada_por_sector(_gemelo, LlegadaFuego.cargar(raster_path), distancia_m)
 
 
+@st.cache_resource(show_spinner=False)
+def cargar_raster(ruta_texto):
+    return LlegadaFuego.cargar(ruta_texto)
+
+
 # ---------- Mapa de rutas (folium) ----------
 
 def _polilinea_ruta(m, G, tramos, color, weight, tooltip, dash_array=None, opacity=None):
@@ -686,8 +691,16 @@ def main():
         iso_path = REPO_ROOT / ISOCRONAS_CASO.get(escenario.caso, '')
         isocronas = (json.loads(iso_path.read_text(encoding='utf-8'))
                      if escenario.caso in ISOCRONAS_CASO and iso_path.exists() else {})
+        raster_visor = ruta_llegada(escenario.caso, data_dir)
+        llegada = None
+        if raster_visor is not None and raster_visor.exists():
+            try:
+                llegada = cargar_raster(str(raster_visor))
+            except Exception as e:
+                st.error(f"Error cargando el raster de llegada: {e}")
         datos = datos_visor(gemelo, grafos, resultado, corrida['cierres'], isocronas, escenario.hora_alerta,
-                            titulo=f"{info['titulo']} · perfil {corrida['comportamiento']}", amenaza=info['amenaza'])
+                            titulo=f"{info['titulo']} · perfil {corrida['comportamiento']}", amenaza=info['amenaza'],
+                            llegada=llegada)
         st.iframe(html_visor(datos), height=700)
 
     with tab_rutas:
