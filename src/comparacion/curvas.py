@@ -37,9 +37,9 @@ def figura_curvas(resultado, titulo, t_max=None, altura=320):
     t = [p['t'] for p in serie]
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=t, y=[p['pct_evacuado'] for p in serie], name='% evacuado',
-                             line=dict(color='#2ca02c', width=2)))
+                             line=dict(color='#15803d', width=2)))
     fig.add_trace(go.Scatter(x=t, y=[p['pct_en_riesgo'] for p in serie], name='% en riesgo',
-                             line=dict(color='#d62728', width=2)))
+                             line=dict(color='#b91c1c', width=2)))
     fig.update_layout(
         title=dict(text=titulo, font=dict(size=14)),
         xaxis=dict(title='Minutos desde la alerta', range=[0, t_max or (t[-1] if t else 1)]),

@@ -1,4 +1,5 @@
 """Ids de tramo y par (sin sentido) para la convergencia y el simulador."""
+from functools import lru_cache
 
 
 def parse_edge_id(edge_id):
@@ -22,6 +23,7 @@ def tramo_id(desde, hasta, key=0) -> str:
     return f'{desde}-{hasta}-{key}'
 
 
+@lru_cache(maxsize=None)
 def par(edge_id) -> frozenset:
     """Par de nodos del tramo, sin sentido (ambos sentidos iguales)."""
     u, v, _ = parse_edge_id(edge_id)

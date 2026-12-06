@@ -3,12 +3,13 @@ import json
 import sys
 import time
 from datetime import datetime
+from html import escape
 from pathlib import Path
 
-import streamlit as st
-import streamlit.components.v1 as components
 import folium
 import plotly.graph_objects as go
+import streamlit as st
+from shapely import wkt
 from streamlit_folium import st_folium
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -23,35 +24,69 @@ from src.gemelo.adapter import (cargar_gemelo, cargar_catalogo, construir_catalo
                                 minutos_desde_alerta)
 from src.simulacion.simulador import control_salida, simular
 from src.simulacion.tramos import parse_edge_id
-from src.visor.mapa import datos_visor, html_visor
+from src.visor.mapa import COLORES_SECTOR, datos_visor, html_visor
 from src.visor.registro import simular_registrado
 from src.comparacion import comparar_escenarios, figuras_lado_a_lado
 from src.sae import mensajes_por_sector
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-
-# BBOX de El Olivar / Villa Independencia (lat, lon)
-EL_OLIVAR_BBOX = (-33.04, -71.50, -33.02, -71.48)
-EL_OLIVAR_CENTER = (-33.03, -71.49)
+ESTILO = Path(__file__).resolve().parent / 'estilo.css'
 
 ESCENARIOS_DISPONIBLES = ["ejemplo_vina_2024", "aluvion_2026"]
+CASOS = {
+    'ejemplo_vina_2024': {
+        'nombre': 'Incendio de Viña del Mar, 2024',
+        'tipo': 'Caso real reconstruido',
+        'titulo': 'Incendio forestal en Viña del Mar',
+        'lugar': 'El Olivar y Villa Independencia · 2 de febrero de 2024',
+        'amenaza': 'el fuego',
+        'etiqueta_alerta': 'Alerta real',
+    },
+    'aluvion_2026': {
+        'nombre': 'Aluvión en Quebrada Honda (hipotético)',
+        'tipo': 'Escenario hipotético',
+        'titulo': 'Aluvión en Quebrada Honda',
+        'lugar': 'San Carlos de Apoquindo, Las Condes',
+        'amenaza': 'el aluvión',
+        'etiqueta_alerta': 'Alerta del escenario',
+    },
+}
 # Frentes de la amenaza para el mapa animado (el aluvión no tiene isócronas)
 ISOCRONAS_CASO = {'vina_2024': 'insumos/isocronas_2024.geojson', 'incendio_2024': 'insumos/isocronas_2024.geojson'}
 
+FUENTE = "IBM Plex Sans, system-ui, sans-serif"
+C_NAVY, C_EV, C_CA, C_RI, C_MUT = '#1e3a5f', '#15803d', '#d97706', '#b91c1c', '#64748b'
+MODO_TXT = {'pie': 'A pie', 'auto': 'Auto'}
+
+
+def miles(n):
+    return f"{n:,.0f}".replace(',', '.')
+
+
+def pct(x):
+    return f"{100 * x:.0f} %"
+
 
 def load_escenario(nombre):
-    cfg = ConfigEscenario()
     try:
-        return cfg.load(nombre)
+        return ConfigEscenario().load(nombre)
     except FileNotFoundError:
         return Escenario(caso=nombre)
 
 
-def _margen_txt(m):
-    if m is None:
-        return 'sin cierre'
-    return f'margen {m} min'
+@st.cache_resource(show_spinner=False)
+def cargar_caso(data_dir):
+    gemelo, G_autos, G_pie = cargar_gemelo(data_dir)
+    catalogo = cargar_catalogo(data_dir)
+    return gemelo, catalogo, construir_catalogo_simulador(gemelo, catalogo), {'auto': G_autos, 'pie': G_pie}
 
+
+@st.cache_resource(show_spinner=False)
+def horas_llegada(raster_path, _gemelo, caso, distancia_m):
+    return llegada_por_sector(_gemelo, LlegadaFuego.cargar(raster_path), distancia_m)
+
+
+# ---------- Mapa de rutas (folium) ----------
 
 def _polilinea_ruta(m, G, tramos, color, weight, tooltip, dash_array=None, opacity=None):
     """Dibuja la ruta sobre los nodos de sus tramos; salta los nodos ausentes."""
@@ -75,94 +110,77 @@ def _polilinea_ruta(m, G, tramos, color, weight, tooltip, dash_array=None, opaci
     folium.PolyLine(coords, **style).add_to(m)
 
 
-def _dibujar_convergencia(m, resultado, grafos, t_min):
-    """Rutas asignadas y descartadas del paso elegido, y tramos desbordados."""
+def _paso_convergencia(resultado, t_min):
     hist = resultado.get('convergencia') or []
-    if hist:
-        paso = min(hist, key=lambda e: abs(e['t'] - t_min))
-        rutas_tramos = resultado.get('rutas_tramos', {})
-        margenes = paso.get('margenes', {})
-        for clave, reparto in paso.get('asignacion', {}).items():
-            if not reparto:
-                continue
-            sector, modo = clave.split('|', 1)
-            for rid, fraccion in reparto.items():
-                info = rutas_tramos.get(rid)
-                if not info:
-                    continue
-                m_txt = _margen_txt(margenes.get(rid))
-                _polilinea_ruta(m, grafos.get(info['modo']), info['tramos'],
-                                color='#2ca02c', weight=2 + 6 * fraccion,
-                                tooltip=f"{sector} · {modo} · {fraccion:.0%} · {m_txt}")
-        for rid in paso.get('descartadas', []):
-            info = rutas_tramos.get(rid)
-            if not info:
-                continue
-            _polilinea_ruta(m, grafos.get(info['modo']), info['tramos'],
-                            color='#888888', weight=3, dash_array='6,6',
-                            tooltip=f"{rid} descartada")
-    # Tramos desbordados: de toda la corrida, no depende del slider
-    for d in resultado.get('desbordes_por_tramo', []):
-        G = grafos.get(d.get('modo'))
-        if G is None or not d.get('tramo'):
-            continue
-        u, v, _ = parse_edge_id(d['tramo'])
-        coords = []
-        for node in (u, v):
-            if node in G.nodes:
-                coords.append([G.nodes[node]['y'], G.nodes[node]['x']])
-        if len(coords) < 2:
-            continue
-        folium.PolyLine(
-            coords, color='#d62728', weight=7, opacity=0.6,
-            tooltip=f"Cola desbordada: {d['max_personas']:.0f} personas, caben {d['almacenamiento']:.0f}. "
-                    "El modelo subestima la congestión aquí.",
-        ).add_to(m)
+    return min(hist, key=lambda e: abs(e['t'] - t_min)) if hist else None
 
 
-def map_grafo(gemelo, resultado=None, grafos=None, t_min=None):
-    """Mapa folium con el grafo, sectores y destinos."""
-    bbox = gemelo.get('bbox') if gemelo else None
-    if bbox:
-        lat_min, lat_max = bbox['lat_min'], bbox['lat_max']
-        lon_min, lon_max = bbox['lon_min'], bbox['lon_max']
-        center = ((lat_min + lat_max) / 2, (lon_min + lon_max) / 2)
-    else:
-        lat_min, lon_min, lat_max, lon_max = EL_OLIVAR_BBOX
-        center = EL_OLIVAR_CENTER
-    m = folium.Map(location=center, zoom_start=14, tiles="OpenStreetMap")
+def mapa_area(gemelo, resultado=None, grafos=None, t_min=None, nombre_ruta=None):
+    """Sectores y destinos; con resultado, además las rutas del plan en t_min y los tramos desbordados."""
+    b = gemelo['bbox']
+    # centro y zoom fijos: fit_bounds falla si el mapa se dibuja en una pestaña oculta
+    m = folium.Map(location=[(b['lat_min'] + b['lat_max']) / 2, (b['lon_min'] + b['lon_max']) / 2],
+                   zoom_start=14, tiles=None, control_scale=True)
+    folium.TileLayer('OpenStreetMap', opacity=0.55).add_to(m)
 
-    # Polígono del cerro
-    folium.Rectangle(
-        bounds=[[lat_min, lon_min], [lat_max, lon_max]],
-        color="#888888",
-        fill=False,
-        dash_array="6,6",
-        tooltip="Polígono del cerro",
-    ).add_to(m)
-
-    # Sectores
-    for s in gemelo.get('sectores', []):
-        centro = s.get('centro', [0, 0])
-        folium.Marker(
-            location=[centro[0], centro[1]],
-            popup=f"{s['id']}: {s['nombre']}",
-            icon=folium.Icon(color="blue", icon="home"),
-        ).add_to(m)
-
-    # Destinos
-    for d in gemelo.get('destinos', []):
-        folium.Marker(
-            location=[d['lat'], d['lon']],
-            popup=f"{d['id']}: {d['nombre']} (cap {d['capacidad']})",
-            icon=folium.Icon(color="green", icon="flag"),
+    color = {}
+    for i, s in enumerate(gemelo.get('sectores', [])):
+        color[s['id']] = COLORES_SECTOR[i % len(COLORES_SECTOR)]
+        folium.GeoJson(
+            wkt.loads(s['polygon']).__geo_interface__,
+            style_function=lambda _, c=color[s['id']]: dict(color=c, weight=1.5, fillOpacity=0.07, dashArray='4 4'),
+            tooltip=f"{s['nombre']} · {miles(s['poblacion'])} residentes",
         ).add_to(m)
 
     if resultado and grafos and t_min is not None:
-        _dibujar_convergencia(m, resultado, grafos, t_min)
+        paso = _paso_convergencia(resultado, t_min)
+        rutas_tramos = resultado.get('rutas_tramos', {})
+        if paso:
+            for rid in paso.get('descartadas', []):
+                info = rutas_tramos.get(rid)
+                if info:
+                    _polilinea_ruta(m, grafos.get(info['modo']), info['tramos'], color='#94a3b8', weight=2.5,
+                                    dash_array='6,6', tooltip=f"Descartada: {nombre_ruta(rid)}")
+            for clave, reparto in paso.get('asignacion', {}).items():
+                sector, modo = clave.split('|', 1)
+                for rid, fraccion in (reparto or {}).items():
+                    info = rutas_tramos.get(rid)
+                    if info:
+                        _polilinea_ruta(m, grafos.get(info['modo']), info['tramos'],
+                                        color=color.get(sector, C_NAVY), weight=3 + 5 * fraccion, opacity=0.8,
+                                        tooltip=f"{sector} · {MODO_TXT.get(modo, modo)} · {nombre_ruta(rid)} · {fraccion:.0%}")
+        for d in resultado.get('desbordes_por_tramo', []):
+            G = grafos.get(d.get('modo'))
+            if G is None or not d.get('tramo'):
+                continue
+            u, v, _ = parse_edge_id(d['tramo'])
+            coords = [[G.nodes[n]['y'], G.nodes[n]['x']] for n in (u, v) if n in G.nodes]
+            if len(coords) == 2:
+                folium.PolyLine(coords, color=C_RI, weight=8, opacity=0.55,
+                                tooltip=f"Cola desbordada: {d['max_personas']:.0f} personas, caben {d['almacenamiento']:.0f}").add_to(m)
 
+    for d in gemelo.get('destinos', []):
+        sumidero = d.get('tipo') == 'sumidero'
+        folium.CircleMarker(
+            [d['lat'], d['lon']], radius=5 if sumidero else 7, weight=2, color='#ffffff',
+            fill=True, fill_color='#475569' if sumidero else C_EV, fill_opacity=1,
+            tooltip=d['nombre'] + ('' if sumidero else f" · capacidad {miles(d.get('capacidad') or 0)}"),
+        ).add_to(m)
     return m
 
+
+def leyenda_rutas():
+    st.markdown(
+        '<div class="leyenda">'
+        '<span><i style="background:#2563eb;height:6px"></i>Ruta asignada (color del sector, grosor = reparto)</span>'
+        '<span><i style="background:repeating-linear-gradient(90deg,#94a3b8 0 6px,transparent 6px 10px)"></i>Ruta descartada por falta de margen</span>'
+        f'<span><i style="background:{C_RI};opacity:.6;height:7px"></i>Tramo con cola desbordada</span>'
+        f'<span><i class="punto" style="background:{C_EV}"></i>Punto de encuentro</span>'
+        '<span><i class="punto" style="background:#475569;width:9px;height:9px"></i>Salida del área</span>'
+        '</div>', unsafe_allow_html=True)
+
+
+# ---------- Barrido de horas de alerta ----------
 
 def _hora_a_min(hora):
     """'HH:MM' → minutos desde medianoche."""
@@ -181,10 +199,8 @@ def barrido_alerta(grafos, catalogo_sim, cierres, parametros, inicio, fin, paso,
     hora_alerta es esa hora. Si se pasan 'horas' ({sector: datetime | None}),
     se recalcula llegada_fuego_sector para cada hora. Devuelve [(minutos_del_dia, total_en_riesgo)].
     """
-    inicio_min = _hora_a_min(inicio)
-    fin_min = _hora_a_min(fin)
     resultados = []
-    for hora_min in range(inicio_min, fin_min + 1, paso):
+    for hora_min in range(_hora_a_min(inicio), _hora_a_min(fin) + 1, paso):
         p = dict(parametros)
         p.pop('llegada_fuego_sector', None)
         hora = _min_a_hora(hora_min)
@@ -192,104 +208,118 @@ def barrido_alerta(grafos, catalogo_sim, cierres, parametros, inicio, fin, paso,
         if horas is not None:
             p['llegada_fuego_sector'] = minutos_desde_alerta(horas, hora)
         res = simular(grafos, catalogo_sim, cierres, p, semilla=p.get('semilla', 42))
-        riesgo = sum(res.get('personas_en_riesgo_por_sector', {}).values())
-        resultados.append((hora_min, riesgo))
+        resultados.append((hora_min, sum(res.get('personas_en_riesgo_por_sector', {}).values())))
     return resultados
 
 
-@st.cache_data
+@st.cache_data(show_spinner=False)
 def _barrido_cacheado(_grafos, _catalogo, clave, cierres_json, parametros_json, horas_json,
                       inicio, fin, paso):
     """Barrido con caché: los grafos y el catálogo no se hashean (prefijo _)."""
-    cierres = json.loads(cierres_json)
-    parametros = json.loads(parametros_json)
     horas = None
     if horas_json:
-        horas = {}
-        for s, iso in json.loads(horas_json).items():
-            horas[s] = datetime.fromisoformat(iso) if iso else None
-    return barrido_alerta(_grafos, _catalogo, cierres, parametros, inicio, fin, paso, horas=horas)
+        horas = {s: (datetime.fromisoformat(iso) if iso else None) for s, iso in json.loads(horas_json).items()}
+    return barrido_alerta(_grafos, _catalogo, json.loads(cierres_json), json.loads(parametros_json),
+                          inicio, fin, paso, horas=horas)
 
 
-def reloj_de_decision(barrido=None, escenario=None):
-    """Gráfico de personas en riesgo según hora de alerta."""
-    fig = go.Figure()
+# ---------- Gráficos ----------
 
-    inicio = _hora_a_min(escenario.inicio) if escenario else 17 * 60 + 40
-    fin = _hora_a_min(escenario.fin) if escenario else 18 * 60 + 40
-    hora_alerta = _hora_a_min(escenario.hora_alerta) if escenario else 18 * 60 + 37
-    texto_alerta = escenario.hora_alerta if escenario else "18:37"
-
-    if barrido:
-        horas = [h for h, _ in barrido]
-        riesgo = [r for _, r in barrido]
-        fig.add_trace(go.Scatter(
-            x=horas, y=riesgo, mode="lines+markers",
-            line=dict(color="#d62728", width=2),
-            marker=dict(size=6),
-            name="Personas en riesgo",
-        ))
-
-    fig.add_vline(x=hora_alerta, line_color="#d62728", line_width=2,
-                  annotation_text=f"{texto_alerta} (real)", annotation_position="top")
-    fig.add_vline(x=18 * 60 + 0, line_color="#1f77b4", line_dash="dash",
-                  annotation_text="18:00", annotation_position="top")
-    fig.add_vline(x=18 * 60 + 15, line_color="#1f77b4", line_dash="dash",
-                  annotation_text="18:15", annotation_position="top")
-
-    tickvals = sorted({t for t in (inicio, fin, hora_alerta, 18 * 60 + 0, 18 * 60 + 15)
-                       if inicio <= t <= fin})
+def _estilo(fig, altura):
     fig.update_layout(
-        xaxis=dict(
-            title="Hora de alerta",
-            range=[inicio, fin],
-            tickvals=tickvals,
-            ticktext=[_min_a_hora(t) for t in tickvals],
-        ),
-        yaxis=dict(title="Personas en riesgo"),
-        template="plotly_white",
-        height=420,
+        template='plotly_white', height=altura, separators=',.',
+        font=dict(family=FUENTE, size=13, color='#0f172a'),
+        margin=dict(l=10, r=10, t=36, b=10), hoverlabel=dict(font_family=FUENTE),
+        legend=dict(orientation='h', y=-0.2, x=0),
     )
+    fig.update_xaxes(gridcolor='#eef1f5', linecolor='#cbd5e1', zeroline=False)
+    fig.update_yaxes(gridcolor='#eef1f5', linecolor='#cbd5e1', zeroline=False)
     return fig
 
 
-def aviso_campamentos(escenario, resultado=None):
-    """Aviso fijo si los campamentos no están modelados (P8-L1)."""
-    if not escenario.poblacion.get("campamentos_modelados"):
-        st.warning(escenario.poblacion["aviso_campamentos"])
-    elif resultado is not None:
-        st.metric("Personas en riesgo en campamentos",
-                  f"{resultado['personas_en_riesgo_campamentos']:.0f}")
-    else:
-        st.caption("Campamentos modelados: ejecute la simulación para ver su riesgo.")
+def grafico_comparacion(barrido_a, barrido_b, escenario, total, pct_obedece):
+    """% en riesgo por hora de alerta: cada uno por la más rápida contra las rutas del sistema."""
+    inicio, fin = _hora_a_min(escenario.inicio), _hora_a_min(escenario.fin)
+    fig = go.Figure()
+    for serie, nombre, color, dash in ((barrido_a, 'Cada uno por la ruta más rápida', C_RI, 'dot'),
+                                      (barrido_b, f'Rutas del sistema (las sigue el {pct(pct_obedece)})', C_NAVY, None)):
+        fig.add_trace(go.Scatter(
+            x=[h for h, _ in serie], y=[100 * r / total for _, r in serie], name=nombre,
+            mode='lines+markers', line=dict(color=color, width=2.5, dash=dash), marker=dict(size=6, color=color),
+            customdata=[[_min_a_hora(h), miles(r)] for h, r in serie],
+            hovertemplate=f'{nombre}<br>Alerta a las %{{customdata[0]}}: <b>%{{y:.0f}} %</b> '
+                          '(%{customdata[1]} personas)<extra></extra>'))
+    fig.add_vline(x=_hora_a_min(escenario.hora_alerta), line_color=C_MUT, line_width=1, line_dash='dash')
+    ticks = list(range(inicio, fin + 1, 10))
+    fig.update_xaxes(title='Hora de emisión de la alerta', range=[inicio - 2, fin + 2],
+                     tickvals=ticks, ticktext=[_min_a_hora(t) for t in ticks])
+    fig.update_yaxes(title='Población en riesgo', range=[0, 100], ticksuffix=' %')
+    return _estilo(fig, 380)
 
 
-def _total_personas(resultado):
-    return sum(resultado.get('balance_por_sector', {}).values()) or 1.0
+def grafico_alerta(barrido, escenario, total, etiqueta_alerta):
+    """% de la población en riesgo según la hora en que se emite la alerta."""
+    inicio, fin = _hora_a_min(escenario.inicio), _hora_a_min(escenario.fin)
+    fig = go.Figure(go.Scatter(
+        x=[h for h, _ in barrido], y=[100 * r / total for _, r in barrido],
+        mode='lines+markers', line=dict(color=C_NAVY, width=2.5), marker=dict(size=7, color=C_NAVY),
+        fill='tozeroy', fillcolor='rgba(185,28,28,0.06)',
+        customdata=[[_min_a_hora(h), miles(r)] for h, r in barrido],
+        hovertemplate='Alerta a las %{customdata[0]}<br><b>%{y:.0f} %</b> en riesgo (%{customdata[1]} personas)<extra></extra>',
+    ))
+    fig.add_hline(y=100 * (1 - escenario.pct_objetivo), line_dash='dot', line_color=C_EV, line_width=1.5,
+                  annotation_text=f"Meta: {pct(escenario.pct_objetivo)} a salvo", annotation_position='bottom left',
+                  annotation_font_color=C_EV)
+    fig.add_vline(x=_hora_a_min(escenario.hora_alerta), line_color=C_RI, line_width=1.5,
+                  annotation_text=f"{etiqueta_alerta} · {escenario.hora_alerta}", annotation_position='top left',
+                  annotation_font_color=C_RI)
+    ticks = list(range(inicio, fin + 1, 10))
+    fig.update_xaxes(title='Hora de emisión de la alerta', range=[inicio - 2, fin + 2],
+                     tickvals=ticks, ticktext=[_min_a_hora(t) for t in ticks])
+    fig.update_yaxes(title='Población en riesgo', range=[0, 100], ticksuffix=' %')
+    return _estilo(fig, 400)
+
+
+# ---------- Bloques de la página ----------
+
+def encabezado(info, gemelo, escenario):
+    datos = ''
+    if gemelo:
+        puntos = sum(1 for d in gemelo['destinos'] if d.get('tipo') != 'sumidero')
+        residentes = sum(s['poblacion'] for s in gemelo['sectores'])
+        for etiqueta, valor in (('Residentes (Censo 2017)', miles(residentes)),
+                                ('Sectores de evacuación', len(gemelo['sectores'])),
+                                ('Puntos de encuentro', puntos),
+                                (info['etiqueta_alerta'], escenario.hora_alerta)):
+            datos += f'<div>{etiqueta}<b>{valor}</b></div>'
+    st.markdown(
+        f'<div class="cab"><span class="cab-tipo">{info["tipo"]}</span>'
+        f'<h1>{info["titulo"]}</h1><p>{info["lugar"]}</p>'
+        f'<div class="cab-datos">{datos}</div></div>', unsafe_allow_html=True)
+
+
+def estado_inicial(gemelo, amenaza):
+    st.markdown(
+        '<div class="pasos">'
+        '<div><span>Paso 1</span><b>Define el escenario</b>Elige el caso y ajusta los supuestos en el panel '
+        'izquierdo: cómo reacciona la población, cuántos residentes están en casa y cuándo llega la amenaza.</div>'
+        f'<div><span>Paso 2</span><b>Simula la evacuación</b>El modelo mueve a cada residente por la red de calles '
+        f'real, hacia los puntos de encuentro, mientras {amenaza} avanza y cierra calles.</div>'
+        '<div><span>Paso 3</span><b>Decide con los resultados</b>Cuántas personas quedan en riesgo según la hora de la '
+        'alerta, qué ruta asignar a cada sector y el mensaje SAE listo para enviar.</div>'
+        '</div>', unsafe_allow_html=True)
+    if gemelo:
+        st.markdown('<p class="intro">Área de estudio: sectores de evacuación y puntos de encuentro.</p>',
+                    unsafe_allow_html=True)
+        st_folium(mapa_area(gemelo), use_container_width=True, height=460, returned_objects=[], key='mapa_inicio')
 
 
 def _riesgo(resultado):
     return sum(resultado.get('personas_en_riesgo_por_sector', {}).values())
 
 
-def cifras_clave(resultado, barrido, escenario):
-    """Fila de cifras sobre las pestañas: lo que cambia según la hora de la alerta."""
-    total = _total_personas(resultado)
-    riesgo = _riesgo(resultado)
-    cols = st.columns(4)
-    cols[0].metric(f"En riesgo con alerta {escenario.hora_alerta}", f"{riesgo / total:.0%}",
-                   f"{riesgo:,.0f} personas".replace(',', '.'), delta_color="off")
-    if barrido:
-        h_min, r_min = min(barrido, key=lambda x: x[1])
-        cols[1].metric(f"Con la mejor alerta ({_min_a_hora(h_min)})", f"{r_min / total:.0%}",
-                       f"{(r_min - riesgo) / total:+.0%} vs. {escenario.hora_alerta}", delta_color="inverse")
-        limite = (1 - escenario.pct_objetivo) * total
-        validas = [h for h, r in barrido if r <= limite]
-        cols[2].metric(f"Última alerta para que {escenario.pct_objetivo:.0%} quede a salvo",
-                       _min_a_hora(max(validas)) if validas else "ninguna",
-                       None if validas else f"ni con alerta a las {escenario.inicio}", delta_color="off")
-    cols[3].metric("Población modelada", f"{total:,.0f}".replace(',', '.'))
-    st.caption("Personas en riesgo bajo los supuestos del escenario, no víctimas.")
+def _total(resultado):
+    return sum(resultado.get('balance_por_sector', {}).values()) or 1.0
 
 
 def ruta_asignada_por_sector(resultado, modo='pie'):
@@ -303,59 +333,218 @@ def ruta_asignada_por_sector(resultado, modo='pie'):
     return asignacion, set((plan or {}).get('decision_humana', []))
 
 
+def _tarjeta(etiqueta, valor, detalle, tono):
+    return (f'<div class="kpi kpi-{tono}"><div class="kpi-label">{etiqueta}</div>'
+            f'<div class="kpi-valor">{valor}</div><div class="kpi-detalle">{detalle}</div></div>')
+
+
+def conclusion(resultado, barrido, escenario, gemelo):
+    total, riesgo = _total(resultado), _riesgo(resultado)
+    hora = escenario.hora_alerta
+    frase = f"Con la alerta de las <b>{hora}</b>, el <b>{pct(riesgo / total)}</b> de la población queda en riesgo."
+    tarjetas = [_tarjeta(f"En riesgo con la alerta de las {hora}", pct(riesgo / total),
+                         f"{miles(riesgo)} de {miles(total)} personas", 'riesgo')]
+    if barrido:
+        h_mejor, r_mejor = min(barrido, key=lambda x: (x[1], x[0]))
+        if r_mejor < riesgo - 0.005 * total:
+            frase += (f" Si se hubiera alertado a las <b>{_min_a_hora(h_mejor)}</b>, habría sido el "
+                      f"<b>{pct(r_mejor / total)}</b>.")
+        tarjetas.append(_tarjeta(f"Con la mejor alerta del rango ({_min_a_hora(h_mejor)})", pct(r_mejor / total),
+                                 f"{miles(riesgo - r_mejor)} personas menos en riesgo", 'bien'))
+        validas = [h for h, r in barrido if r <= (1 - escenario.pct_objetivo) * total]
+        if validas:
+            antes = _hora_a_min(hora) - max(validas)
+            detalle = (f"{antes} min antes que la alerta del escenario" if antes > 0
+                       else "la alerta del escenario cumple la meta")
+            tarjetas.append(_tarjeta(f"Última alerta que deja al {pct(escenario.pct_objetivo)} a salvo",
+                                     _min_a_hora(max(validas)), detalle, 'neutro'))
+        else:
+            tarjetas.append(_tarjeta(f"Última alerta que deja al {pct(escenario.pct_objetivo)} a salvo",
+                                     "Ninguna", f"ni alertando a las {escenario.inicio}", 'aviso'))
+    if escenario.poblacion.get('campamentos_modelados'):
+        en_camp = resultado.get('personas_en_riesgo_campamentos', 0)
+        tarjetas.append(_tarjeta("En riesgo en campamentos", miles(en_camp),
+                                 f"de {miles(riesgo)} personas en riesgo", 'riesgo' if en_camp else 'bien'))
+    _, decision = ruta_asignada_por_sector(resultado)
+    n_sin = sum(1 for s in gemelo['sectores'] if f"{s['id']}|pie" in decision)
+    tarjetas.append(_tarjeta("Sectores sin ruta con margen seguro", f"{n_sin} de {len(gemelo['sectores'])}",
+                             "requieren confirmar ruta o refugio" if n_sin else "todas las rutas con margen",
+                             'aviso' if n_sin else 'bien'))
+    st.markdown(f'<p class="lectura">{frase}</p><div class="kpis">{"".join(tarjetas)}</div>',
+                unsafe_allow_html=True)
+
+
+def tabla_sectores(resultado, gemelo):
+    balance = resultado.get('balance_por_sector', {})
+    ev = resultado.get('personas_evacuadas_por_sector', {})
+    ri = resultado.get('personas_en_riesgo_por_sector', {})
+    filas = []
+    for s in gemelo['sectores']:
+        n = balance.get(s['id'], 0) or 0
+        filas.append({'Sector': s['nombre'], 'Personas': miles(n), 'A salvo': miles(ev.get(s['id'], 0)),
+                      'En riesgo': miles(ri.get(s['id'], 0)),
+                      'Población en riesgo': 100 * ri.get(s['id'], 0) / n if n else 0})
+    nombres = {s['id']: s['nombre'] for s in gemelo['sectores']}
+    for sid, n in balance.items():
+        if sid in nombres or not sid.endswith('-campamento'):
+            continue
+        n = n or 0
+        padre = sid[:-len('-campamento')]
+        filas.append({'Sector': f"{nombres.get(padre, padre)} (campamento)", 'Personas': miles(n),
+                      'A salvo': miles(ev.get(sid, 0)), 'En riesgo': miles(ri.get(sid, 0)),
+                      'Población en riesgo': 100 * ri.get(sid, 0) / n if n else 0})
+    st.dataframe(filas, hide_index=True, width='stretch', column_config={
+        'Población en riesgo': st.column_config.ProgressColumn(format='%.0f %%', min_value=0, max_value=100)})
+
+
+def nombres_de_rutas(gemelo, catalogo):
+    destinos = {d['id']: d['nombre'] for d in gemelo['destinos']}
+    rutas = {r['id']: r for modo in catalogo.get('modos', {}).values() for r in modo}
+
+    def nombre(rid):
+        r = rutas.get(rid.split('@')[0])
+        if not r:
+            return rid
+        tipo = '' if r.get('tipo') in (None, 'principal') else \
+            ' (' + r['tipo'].replace('alternativa', 'alternativa ').strip() + ')'
+        return destinos.get(r.get('destino'), r.get('destino')) + tipo
+    return nombre, rutas
+
+
+def _margen_txt(m):
+    if m is None:
+        return 'Sin cierre en la ruta'
+    if m <= -9999:
+        return 'Cortada'
+    if m < 0:
+        return f'Se corta {abs(m):.0f} min antes'
+    return f'{m:.0f} min'
+
+
+def tabla_plan(paso, gemelo, nombre_ruta, umbral):
+    nombre_sector = {s['id']: s['nombre'] for s in gemelo['sectores']}
+    filas = []
+    for clave, reparto in paso.get('asignacion', {}).items():
+        sector, modo = clave.split('|', 1)
+        sin_margen = clave in paso.get('decision_humana', [])
+        for rid, fraccion in (reparto or {}).items():
+            m = paso.get('margenes', {}).get(rid)
+            filas.append({'Sector': nombre_sector.get(sector, sector), 'Modo': MODO_TXT.get(modo, modo),
+                          'Destino': nombre_ruta(rid), 'Reparto': f'{fraccion:.0%}', 'Margen al cierre': _margen_txt(m),
+                          'Estado': 'Confirmar: bajo el margen mínimo' if sin_margen else 'Con margen'})
+    for clave in paso.get('decision_humana', []):
+        sector, modo = clave.split('|', 1)
+        if not paso.get('asignacion', {}).get(clave):
+            filas.append({'Sector': nombre_sector.get(sector, sector), 'Modo': MODO_TXT.get(modo, modo),
+                          'Destino': '—', 'Reparto': '', 'Margen al cierre': '',
+                          'Estado': 'Decisión humana: refugio o destino alternativo'})
+    orden = list(nombre_sector.values())
+    filas.sort(key=lambda f: (orden.index(f['Sector']) if f['Sector'] in orden else 99, f['Modo'] != 'A pie'))
+    st.dataframe(filas, hide_index=True, width='stretch')
+    st.caption(f"Margen al cierre: minutos entre que pasa el último evacuado y que la amenaza corta la ruta. "
+               f"Mínimo exigido: {umbral} min.")
+
+
+def mensajes_sae(resultado, gemelo, catalogo, rutas):
+    asignacion, decision = ruta_asignada_por_sector(resultado)
+    mensajes = mensajes_por_sector(gemelo, catalogo, asignacion)
+    cols = st.columns(2)
+    for i, s in enumerate(gemelo['sectores']):
+        texto = mensajes.get(s['id'])
+        ruta = rutas.get(asignacion.get(s['id'], ''))
+        if not texto:
+            etiqueta = '<span class="etiqueta riesgo">Decisión humana</span>'
+            cuerpo = '<div class="sae-texto">Sin ruta disponible: definir refugio en el lugar u otro destino.</div>'
+            pie = ''
+        else:
+            etiqueta = ('<span class="etiqueta aviso">Confirmar antes de enviar</span>'
+                        if f"{s['id']}|pie" in decision else '<span class="etiqueta ok">Ruta con margen</span>')
+            cuerpo = f'<div class="sae-texto">{escape(texto)}</div>'
+            largo = f"Ruta a pie de {ruta['largo_m'] / 1000:.1f} km".replace('.', ',') if ruta and ruta.get('largo_m') else ''
+            pie = f'<div class="sae-pie"><span>{largo}</span><span>{len(texto)} / 90 caracteres</span></div>'
+        with cols[i % 2]:
+            st.markdown(
+                f'<div class="sae"><div class="sae-cab"><div><b>{escape(s["nombre"])}</b><br>'
+                f'<span>{miles(s["poblacion"])} residentes</span></div>{etiqueta}</div>{cuerpo}{pie}</div>',
+                unsafe_allow_html=True)
+
+
+def limitaciones(escenario, corrida):
+    items = ["Las cifras son personas en riesgo bajo los supuestos del escenario, no víctimas.",
+             "Los perfiles de comportamiento (pesimista, base, optimista) son convenciones del equipo para mostrar "
+             "el rango, no datos observados."]
+    if not escenario.poblacion.get('campamentos_modelados'):
+        items.append(escenario.poblacion.get('aviso_campamentos', 'No incluye campamentos.'))
+    if corrida:
+        desbordes = corrida['resultado'].get('desbordes_por_tramo') or []
+        if desbordes:
+            items.append(f"En {len(desbordes)} tramos la cola supera lo que cabe en la calle. El modelo no propaga "
+                         "colas hacia atrás, así que ahí subestima la congestión.")
+        items.append(f"Simulación calculada en {corrida['segundos']:.0f} s "
+                     f"({len(corrida['barrido'] or [])} horas de alerta evaluadas).")
+    st.markdown('<div class="limites"><b>Alcance y limitaciones</b><ul>' +
+                ''.join(f'<li>{escape(t)}</li>' for t in items) + '</ul></div>', unsafe_allow_html=True)
+
+
+# ---------- Página ----------
+
 def main():
-    st.set_page_config(page_title="Gemelo digital de evacuación", layout="wide")
-    st.title("Gemelo digital de evacuación")
+    st.set_page_config(page_title="Gemelo digital de evacuación", layout="wide",
+                       initial_sidebar_state="expanded")
+    st.html(f"<style>{ESTILO.read_text(encoding='utf-8')}</style>")
 
     with st.sidebar:
-        st.header("Configuración")
-        escenario_nombre = st.selectbox("Escenario", ESCENARIOS_DISPONIBLES)
+        st.markdown('<p class="marca">Gemelo digital de evacuación</p>'
+                    '<p class="marca-sub">Apoyo a la decisión de alerta y rutas</p>', unsafe_allow_html=True)
+        st.markdown('<p class="paso primero">1 · Caso</p>', unsafe_allow_html=True)
+        escenario_nombre = st.selectbox("Caso", ESCENARIOS_DISPONIBLES, label_visibility='collapsed',
+                                        format_func=lambda k: CASOS.get(k, {}).get('nombre', k))
         escenario = load_escenario(escenario_nombre)
-        st.caption(f"Caso: {escenario.caso} · alerta {escenario.hora_alerta}")
+        info = CASOS.get(escenario_nombre, {**CASOS['ejemplo_vina_2024'], 'titulo': escenario.caso})
 
-        comportamiento = st.selectbox(
-            "Comportamiento", COMPORTAMIENTOS, index=COMPORTAMIENTOS.index("base"),
-            help="Valores predefinidos en scenarios/comportamiento/. Son convenciones "
-                 "del equipo para mostrar el rango, no datos observados.",
-        )
+        st.markdown('<p class="paso">2 · Supuestos</p>', unsafe_allow_html=True)
+        comportamiento = st.segmented_control(
+            "Reacción de la población", COMPORTAMIENTOS, default='base', required=True,
+            format_func=str.capitalize, width='stretch',
+            help="Perfiles definidos por el equipo para mostrar el rango posible; no son datos observados.")
         escenario.aplicar_comportamiento(comportamiento)
         c = escenario.comportamiento
-        st.caption(
-            f"Sale antes {c['pct_sale_antes_alerta']:.0%} · no sale {c['pct_no_sale']:.0%} · "
-            f"sigue la ruta {c['pct_obedece']:.0%} · salida t5–t95 "
-            f"{c['tiempo_salida_t5_min']}–{c['tiempo_salida_t95_min']} min · "
-            f"auto {c['proporcion_auto_pie']:.0%}"
-        )
+        st.markdown(
+            '<div class="supuestos">'
+            f"<span>Salen antes de la alerta</span><b>{pct(c['pct_sale_antes_alerta'])}</b>"
+            f"<span>No evacúan</span><b>{pct(c['pct_no_sale'])}</b>"
+            f"<span>Siguen la ruta asignada</span><b>{pct(c['pct_obedece'])}</b>"
+            f"<span>Demoran en salir</span><b>{c['tiempo_salida_t5_min']}–{c['tiempo_salida_t95_min']} min</b>"
+            f"<span>Evacúan en auto</span><b>{pct(c['proporcion_auto_pie'])}</b>"
+            '</div>', unsafe_allow_html=True)
 
         pct_presentes = st.slider(
-            "% de residentes presentes", min_value=0, max_value=100,
-            value=int(round(escenario.poblacion.get("pct_presentes", 1.0) * 100)), step=5,
-            help="El censo cuenta residentes, no presentes. 100 % es el peor caso.",
-        )
+            "Residentes en su vivienda", min_value=0, max_value=100, step=5, format="%d %%",
+            value=int(round(escenario.poblacion.get("pct_presentes", 1.0) * 100)),
+            help="El censo cuenta residentes, no presentes. 100 % es el peor caso.")
         escenario.poblacion["pct_presentes"] = pct_presentes / 100
 
-        adelantar_actual = escenario.amenaza.get('adelantar_minutos', 0)
-        adelantar_actual = max(-30, min(30, int(adelantar_actual)))
         adelantar = st.slider(
-            "Adelantar (+) o atrasar (−) la amenaza, min",
-            min_value=-30, max_value=30, step=5, value=adelantar_actual,
-        )
+            "Llegada de la amenaza", min_value=-30, max_value=30, step=5, format="%+d min",
+            value=max(-30, min(30, int(escenario.amenaza.get('adelantar_minutos', 0)))),
+            help="Positivo: la amenaza llega antes de lo registrado. Negativo: llega después.")
         escenario.amenaza['adelantar_minutos'] = adelantar
 
-        # Cierres de la amenaza (la barra lateral va antes que la corrida)
+        st.markdown('<p class="paso">3 · Simulación</p>', unsafe_allow_html=True)
+        run = st.button("Simular escenario", type="primary", width='stretch')
+
         data_dir = REPO_ROOT / DATA_DIR_CASO.get(escenario.caso, 'data')
         path = ruta_cierres(escenario.caso, data_dir)
-        cierres = []
+        cierres, notas_datos = [], []
         if path is not None and path.exists():
             try:
-                cierres = preparar_cierres(cargar_cierres(path),
-                                           escenario.amenaza['adelantar_minutos'],
+                cierres = preparar_cierres(cargar_cierres(path), escenario.amenaza['adelantar_minutos'],
                                            escenario.amenaza['confianza_minima'])
-                st.caption(f"Cierres: {len(cierres)} tramos ({path.name})")
+                notas_datos.append(f"Calles que cierra la amenaza: {miles(len(cierres))} tramos ({path.name}).")
             except Exception as e:
                 st.error(f"Error cargando cierres: {e}")
         else:
-            st.info("Sin contrato de cierres para este caso: la amenaza no cierra calles en esta corrida.")
+            notas_datos.append("Sin cierres de calles para este caso: la amenaza no corta rutas.")
 
         # Campamentos del caso (C4): subsectores con rutas del padre y comportamiento pesimista
         path_campamentos = ruta_campamentos(escenario.caso, data_dir)
@@ -377,56 +566,32 @@ def main():
                          if personas > 0 and sid not in sectores_ids]
             modeladas = sum(personas for sid, personas in personas_por_sector.items()
                             if personas > 0 and sid in sectores_ids)
-            st.caption(f"Personas en campamentos: {modeladas:,.0f} · "
-                       f"comportamiento {escenario.comportamiento.get('campamentos_comportamiento', 'pesimista')}")
+            notas_datos.append(f"Campamentos: {miles(modeladas)} personas, con el perfil "
+                               f"{escenario.comportamiento.get('campamentos_comportamiento', 'pesimista')}.")
             if ignorados:
-                st.caption(f"Sectores de C4 que no están en el gemelo: {', '.join(ignorados)}")
+                notas_datos.append(f"Sectores de campamentos que no están en el gemelo: {', '.join(ignorados)}.")
             sin_dato = datos_campamentos.get('sin_dato') or []
             if sin_dato:
-                st.caption(f"{len(sin_dato)} campamentos sin dato quedan en 0.")
+                notas_datos.append(f"{len(sin_dato)} campamentos sin dato de población quedan en 0.")
 
         parametros = escenario.parametros_simulacion(semilla=42)
         control = control_salida(parametros)
         if not control["cumple"]:
-            st.warning(
-                f"Control: la mitad de quienes salen con la alerta lo hace a los "
-                f"{control['mediana_min']:.0f} min, después del límite de "
-                f"{control['limite_min']:.0f} min (Elejalde et al.). La simulación corre igual."
-            )
+            st.warning(f"La mitad de quienes salen con la alerta lo hace a los {control['mediana_min']:.0f} min, "
+                       f"sobre el límite de {control['limite_min']:.0f} min (Elejalde et al.). "
+                       "La simulación corre igual.")
         else:
-            st.caption(f"Control OK: mediana de salida {control['mediana_min']:.0f} min "
-                       f"(< {control['limite_min']:.0f} min)")
+            notas_datos.append(f"Control de salida: mediana {control['mediana_min']:.0f} min "
+                               f"(límite {control['limite_min']:.0f} min).")
 
-        hora_simulada = st.slider(
-            "Hora simulada",
-            min_value=0,
-            max_value=140,
-            value=57,
-            step=5,
-            format="%d min desde 17:40",
-        )
-        st.caption(f"Simulación en t = {hora_simulada} min (desde 17:40)")
-
-        run = st.button("Ejecutar simulación", type="primary", width='stretch')
-
-    # Cargar gemelo y catálogo
     try:
-        gemelo, G_autos, G_pie = cargar_gemelo(data_dir)
-        catalogo = cargar_catalogo(data_dir)
-        catalogo_sim = construir_catalogo_simulador(gemelo, catalogo)
-        grafos = {'auto': G_autos, 'pie': G_pie}
+        gemelo, catalogo, catalogo_sim, grafos = cargar_caso(str(data_dir))
     except FileNotFoundError:
-        st.info(f"Faltan los datos del caso {escenario.caso} en {data_dir}: ver data/README.md")
-        gemelo = None
-        catalogo = None
-        catalogo_sim = None
-        grafos = None
+        gemelo = catalogo = catalogo_sim = grafos = None
+        st.error(f"Faltan los datos del caso en {data_dir}. Ver data/README.md.")
     except Exception as e:
+        gemelo = catalogo = catalogo_sim = grafos = None
         st.error(f"Error cargando datos: {e}")
-        gemelo = None
-        catalogo = None
-        catalogo_sim = None
-        grafos = None
 
     # Campamentos como subsectores: las personas se modelan aparte y el padre no cambia
     if datos_campamentos is not None and gemelo is not None and catalogo_sim is not None:
@@ -438,186 +603,150 @@ def main():
                       if isinstance(s, dict) and s.get('campamento')]
         parametros = escenario.parametros_simulacion(subsectores_campamento=ids_nuevos)
 
-    # Raster de llegada del fuego: salida previa a la alerta por distancia al fuego
     raster_path = ruta_llegada(escenario.caso, data_dir)
     horas = None
     if raster_path is not None and raster_path.exists() and gemelo is not None:
         try:
-            llegada = LlegadaFuego.cargar(raster_path)
-            horas = llegada_por_sector(gemelo, llegada,
-                                       escenario.comportamiento['distancia_salida_espontanea_m'])
+            horas = horas_llegada(str(raster_path), gemelo, escenario.caso,
+                                  escenario.comportamiento['distancia_salida_espontanea_m'])
+            notas_datos.append("Salida previa a la alerta: cuando la amenaza queda a "
+                               f"{miles(escenario.comportamiento['distancia_salida_espontanea_m'])} m del sector.")
         except Exception as e:
-            st.error(f"Error cargando raster de llegada: {e}")
-            horas = None
+            st.error(f"Error cargando el raster de llegada: {e}")
     if horas is not None:
         parametros['llegada_fuego_sector'] = minutos_desde_alerta(horas, escenario.hora_alerta)
-    elif raster_path is None or not raster_path.exists():
-        st.caption("Sin raster de llegada del fuego: la salida previa a la alerta es aleatoria (−30 a −5 min).")
+    else:
+        notas_datos.append("Sin raster de llegada: la salida previa a la alerta es aleatoria (−30 a −5 min).")
 
-    resultado = None
-    barrido = None
-    barrido_segundos = None
-    comparacion = None
+    with st.sidebar:
+        with st.expander("Datos del caso"):
+            for n in notas_datos:
+                st.caption(n)
+
+    encabezado(info, gemelo, escenario)
+
+    firma = json.dumps([escenario_nombre, comportamiento, pct_presentes, adelantar])
     if run and grafos:
-        with st.spinner("Ejecutando simulación..."):
-            try:
-                # misma corrida que simular(), más el estado por minuto para el mapa animado
+        t0 = time.time()
+        try:
+            with st.status("Simulando la evacuación…", expanded=False) as estado:
+                st.write(f"Evacuación con la alerta de las {escenario.hora_alerta}")
                 resultado = simular_registrado(grafos, catalogo_sim, cierres, parametros, semilla=42)
-            except Exception as e:
-                st.error(f"Error en la simulación: {e}")
-            t_inicio = time.time()
-            try:
+                st.write("Riesgo para cada hora de alerta posible")
                 parametros_barrido = {k: v for k, v in parametros.items() if k != 'llegada_fuego_sector'}
-                horas_json = None
-                if horas is not None:
-                    horas_json = json.dumps({s: (h.isoformat() if h else None) for s, h in horas.items()},
-                                            sort_keys=True)
-                barrido = _barrido_cacheado(
-                    grafos, catalogo_sim, escenario.caso,
-                    json.dumps(cierres, sort_keys=True),
-                    json.dumps(parametros_barrido, sort_keys=True),
-                    horas_json,
-                    escenario.inicio, escenario.fin, _minutos(escenario.paso),
-                )
-                barrido_segundos = time.time() - t_inicio
-            except Exception as e:
-                st.error(f"Error en el barrido: {e}")
-            try:
+                horas_json = None if horas is None else json.dumps(
+                    {s: (h.isoformat() if h else None) for s, h in horas.items()}, sort_keys=True)
+                barrido = _barrido_cacheado(grafos, catalogo_sim, escenario.caso, json.dumps(cierres, sort_keys=True),
+                                            json.dumps(parametros_barrido, sort_keys=True), horas_json,
+                                            escenario.inicio, escenario.fin, _minutos(escenario.paso))
+                st.write("Comparación con la ruta más rápida")
+                barrido_a = _barrido_cacheado(grafos, catalogo_sim, escenario.caso, json.dumps(cierres, sort_keys=True),
+                                              json.dumps({**parametros_barrido, 'pct_obedece': 0.0}, sort_keys=True),
+                                              horas_json, escenario.inicio, escenario.fin, _minutos(escenario.paso))
                 comparacion = comparar_escenarios(grafos, catalogo_sim, cierres, parametros, semilla=42)
-            except Exception as e:
-                st.error(f"Error en la comparación: {e}")
+                estado.update(label=f"Simulación lista ({time.time() - t0:.0f} s)", state='complete')
+            st.session_state['corrida'] = dict(
+                firma=firma, caso=escenario_nombre, comportamiento=comportamiento, resultado=resultado,
+                barrido=barrido, barrido_a=barrido_a, comparacion=comparacion, cierres=cierres, segundos=time.time() - t0)
+        except Exception as e:
+            st.error(f"Error en la simulación: {e}")
 
-    if resultado:
-        cifras_clave(resultado, barrido, escenario)
+    corrida = st.session_state.get('corrida')
+    if corrida and corrida['caso'] != escenario_nombre:
+        corrida = None
+    if not corrida or not gemelo:
+        estado_inicial(gemelo, info['amenaza'])
+        limitaciones(escenario, None)
+        return
+    if corrida['firma'] != firma:
+        st.markdown('<div class="aviso">Cambiaste los supuestos. Los resultados de abajo son de la simulación '
+                    'anterior: presiona <b>Simular escenario</b> para actualizarlos.</div>', unsafe_allow_html=True)
 
-    tab_reloj, tab_anim, tab_mapa, tab_sae, tab_lado = st.tabs([
-        "Reloj de decisión",
-        "Simulación animada",
-        "Mapa de convergencia",
-        "Mensaje SAE",
-        "Escenarios lado a lado",
-    ])
+    resultado, barrido, comparacion = corrida['resultado'], corrida['barrido'], corrida['comparacion']
+    conclusion(resultado, barrido, escenario, gemelo)
+    nombre_ruta, rutas = nombres_de_rutas(gemelo, catalogo)
 
-    with tab_reloj:
-        st.subheader("Personas en riesgo según hora de alerta")
-        st.plotly_chart(reloj_de_decision(barrido, escenario), width='stretch')
-        if barrido_segundos is not None:
-            st.caption(f"Barrido: {barrido_segundos:.1f} s ({len(barrido)} horas)")
-            if barrido_segundos > 10:
-                st.warning("El barrido tardó más de 10 s: baje cohortes_salida o use un paso "
-                           "de barrido mayor (docs/producto.md, tabla de riesgos).")
-        if resultado:
-            st.caption(
-                f"Riesgo total: {sum(resultado.get('personas_en_riesgo_por_sector', {}).values()):.0f} personas · "
-                f"Evacuadas: {sum(resultado.get('personas_evacuadas_por_sector', {}).values()):.0f} · "
-                f"Tiempo de evacuación: {resultado.get('tiempo_evacuacion', 0):.0f} min"
-            )
-        elif not barrido:
-            st.caption("Ejecute la simulación para llenar el gráfico")
-        aviso_campamentos(escenario, resultado)
+    tab_alerta, tab_anim, tab_rutas, tab_sae, tab_comp = st.tabs([
+        "Hora de alerta", "Evacuación minuto a minuto", "Rutas y congestión", "Mensajes SAE", "Comparar escenarios"])
 
-    with tab_mapa:
-        st.subheader("Convergencia y congestión")
-        if gemelo:
-            hh, mm = escenario.hora_alerta.split(':')
-            hora_alerta_min = int(hh) * 60 + int(mm)
-            t_min = hora_simulada - (hora_alerta_min - (17 * 60 + 40))
-            if t_min < 0:
-                t_min = 0
-                st.caption("Antes de la alerta: se muestra el plan del minuto 0.")
-            st_folium(map_grafo(gemelo, resultado, grafos, t_min),
-                      use_container_width=True, height=520,
-                      returned_objects=[], key='mapa_convergencia')
-            if resultado and resultado.get('desbordes_por_tramo'):
-                st.caption(
-                    f"{len(resultado['desbordes_por_tramo'])} tramos desbordados. "
-                    "El modelo no propaga colas hacia atrás (spillback); ver docs/modelo-matematico.md"
-                )
-            if resultado and (resultado.get('convergencia') or []):
-                hist = resultado['convergencia']
-                paso = min(hist, key=lambda e: abs(e['t'] - t_min))
-                filas = []
-                for clave, reparto in paso.get('asignacion', {}).items():
-                    if not reparto:
-                        continue
-                    sector, modo = clave.split('|', 1)
-                    for rid, fraccion in reparto.items():
-                        m = paso.get('margenes', {}).get(rid)
-                        filas.append({
-                            'Sector': sector, 'Modo': modo, 'Ruta': rid,
-                            'Fracción': f'{fraccion:.0%}',
-                            'Margen (min)': 'sin cierre' if m is None else f'{m:.1f}',
-                        })
-                for clave in paso.get('decision_humana', []):
-                    sector, modo = clave.split('|', 1)
-                    filas.append({
-                        'Sector': sector, 'Modo': modo,
-                        'Ruta': 'Decisión humana: refugio o destino alternativo',
-                        'Fracción': '', 'Margen (min)': '',
-                    })
-                st.dataframe(filas, width='stretch')
-        else:
-            st.warning("No se pudo cargar el gemelo")
-        if resultado:
-            st.caption(
-                f"Riesgo por sector: " +
-                " · ".join(f"{s}: {v:.0f}" for s, v in resultado.get('personas_en_riesgo_por_sector', {}).items())
-            )
-        aviso_campamentos(escenario, resultado)
+    with tab_alerta:
+        st.markdown('<p class="intro">Cada punto es una simulación completa con la alerta emitida a esa hora. '
+                    'Muestra cuánto cuesta, en personas, cada minuto de demora.</p>', unsafe_allow_html=True)
+        if barrido:
+            st.plotly_chart(grafico_alerta(barrido, escenario, _total(resultado), info['etiqueta_alerta']),
+                            width='stretch', config={'displayModeBar': False})
+        st.markdown(f'<p class="intro">Resultado por sector con la alerta de las {escenario.hora_alerta}.</p>',
+                    unsafe_allow_html=True)
+        tabla_sectores(resultado, gemelo)
 
     with tab_anim:
-        if resultado and gemelo and resultado.get('serie'):
-            iso_path = REPO_ROOT / ISOCRONAS_CASO.get(escenario.caso, '')
-            isocronas = (json.loads(iso_path.read_text(encoding='utf-8'))
-                         if escenario.caso in ISOCRONAS_CASO and iso_path.exists() else {})
-            datos = datos_visor(gemelo, grafos, resultado, cierres, isocronas, escenario.hora_alerta,
-                                titulo=f"{escenario.caso} · alerta {escenario.hora_alerta} · {comportamiento}")
-            components.html(html_visor(datos), height=720)
-            st.caption("▶ reproduce la evacuación minuto a minuto: frente del fuego, calles cerradas, "
-                       "personas en cada tramo y rutas que asigna el sistema.")
-        else:
-            st.info("Ejecuta la simulación para ver la evacuación minuto a minuto.")
+        st.markdown(f'<p class="intro">Reproduce la evacuación con la alerta de las {escenario.hora_alerta}: '
+                    'avance de la amenaza, calles que se cierran, personas en cada calle y rutas que el '
+                    'sistema asigna a cada sector.</p>', unsafe_allow_html=True)
+        iso_path = REPO_ROOT / ISOCRONAS_CASO.get(escenario.caso, '')
+        isocronas = (json.loads(iso_path.read_text(encoding='utf-8'))
+                     if escenario.caso in ISOCRONAS_CASO and iso_path.exists() else {})
+        datos = datos_visor(gemelo, grafos, resultado, corrida['cierres'], isocronas, escenario.hora_alerta,
+                            titulo=f"{info['titulo']} · perfil {corrida['comportamiento']}", amenaza=info['amenaza'])
+        st.iframe(html_visor(datos), height=700)
+
+    with tab_rutas:
+        st.markdown('<p class="intro">El sistema reparte a cada sector entre las rutas que conservan margen antes '
+                    'de que la amenaza las corte, y recalcula cada minuto. Mueve el control para ver cómo cambia '
+                    'el plan.</p>', unsafe_allow_html=True)
+        hist = resultado.get('convergencia') or []
+        t_max = int(max((h['t'] for h in hist), default=0))
+        t_min = st.slider("Minutos después de la alerta", 0, max(t_max, 1), 0, step=1) if t_max > 0 else 0
+        st_folium(mapa_area(gemelo, resultado, grafos, t_min, nombre_ruta), use_container_width=True,
+                  height=500, returned_objects=[], key='mapa_rutas')
+        leyenda_rutas()
+        paso = _paso_convergencia(resultado, t_min)
+        if paso:
+            tabla_plan(paso, gemelo, nombre_ruta, escenario.convergencia.get('umbral_margen_min', 10))
 
     with tab_sae:
-        st.subheader("Mensaje SAE por sector")
-        if resultado and gemelo:
-            asignacion, decision = ruta_asignada_por_sector(resultado)
-            mensajes = mensajes_por_sector(gemelo, catalogo, asignacion)
-            for s in gemelo['sectores']:
-                texto = mensajes.get(s['id'])
-                st.markdown(f"**{s['id']} · {s['nombre']}** · {s['poblacion']:,} personas".replace(',', '.'))
-                if texto:
-                    st.code(texto, language=None)
-                    nota = f"{len(texto)}/90 caracteres"
-                    if f"{s['id']}|pie" in decision:
-                        nota += " · ninguna ruta asegura el margen: confirmar o decidir refugio"
-                    st.caption(nota)
-                else:
-                    st.warning("Sin ruta: decisión humana (refugio en el lugar u otro destino).")
-            st.caption("Ruta a pie asignada por el sistema al momento de la alerta. Esto es lo que "
-                       "llegaría al celular si SENAPRED lo confirma.")
-        else:
-            st.info("Ejecuta la simulación para armar el mensaje de cada sector.")
+        st.markdown('<p class="intro">Mensaje para el Sistema de Alerta de Emergencia, armado con la ruta a pie '
+                    'que el sistema asigna a cada sector al emitir la alerta. Máximo 90 caracteres, sin tildes. '
+                    'Requiere validación antes del envío.</p>', unsafe_allow_html=True)
+        mensajes_sae(resultado, gemelo, catalogo, rutas)
 
-    with tab_lado:
-        st.subheader("Escenarios lado a lado")
+    with tab_comp:
+        st.markdown('<p class="intro">Mismos supuestos; solo cambia si la población sigue la ruta que asigna el '
+                    'sistema o cada uno toma la más rápida por su cuenta. El aporte de las rutas depende de la hora '
+                    'de la alerta: cuanto antes se avisa, más gente salva el plan.</p>', unsafe_allow_html=True)
+        barrido_a = corrida.get('barrido_a')
+        if barrido and barrido_a:
+            total_b = _total(resultado)
+            dif = [(h, ra - rb) for (h, ra), (_, rb) in zip(barrido_a, barrido)]
+            h_max, d_max = max(dif, key=lambda x: x[1])
+            if d_max > 0:
+                ra = dict(barrido_a)[h_max]
+                rb = dict(barrido)[h_max]
+                st.markdown(f'<p class="lectura">Con la alerta de las <b>{_min_a_hora(h_max)}</b>, las rutas del '
+                            f'sistema bajan el riesgo de <b>{pct(ra / total_b)}</b> a <b>{pct(rb / total_b)}</b>: '
+                            f'{miles(d_max)} personas menos.</p>', unsafe_allow_html=True)
+            st.plotly_chart(grafico_comparacion(barrido_a, barrido, escenario, total_b,
+                                                escenario.comportamiento['pct_obedece']),
+                            width='stretch', config={'displayModeBar': False})
         if comparacion:
+            st.markdown(f'<p class="intro">Evolución minuto a minuto con la alerta de las {escenario.hora_alerta}.</p>',
+                        unsafe_allow_html=True)
             fig_a, fig_b = figuras_lado_a_lado(comparacion)
-            total = _total_personas(comparacion['a'])
+            total = _total(comparacion['a'])
             r_a, r_b = _riesgo(comparacion['a']), _riesgo(comparacion['b'])
             col_a, col_b = st.columns(2)
-            with col_a:
-                st.metric(f"A: {comparacion['titulos'][0]}", f"{r_a / total:.0%} en riesgo",
-                          f"{r_a:,.0f} personas".replace(',', '.'), delta_color="off")
-                st.plotly_chart(fig_a, width='stretch')
-            with col_b:
-                st.metric(f"B: {comparacion['titulos'][1]}", f"{r_b / total:.0%} en riesgo",
-                          f"{(r_b - r_a) / total:+.0%} vs. A", delta_color="inverse")
-                st.plotly_chart(fig_b, width='stretch')
-            st.caption(f"Misma alerta ({escenario.hora_alerta}) y mismos supuestos; solo cambia si la gente "
-                       "sigue la ruta que asigna el sistema o toma la más rápida.")
-        else:
-            st.info("Ejecuta la simulación para comparar.")
+            for col, fig, titulo, r, detalle, tono in (
+                    (col_a, fig_a, comparacion['titulos'][0], r_a, f"{miles(r_a)} personas", 'riesgo'),
+                    (col_b, fig_b, comparacion['titulos'][1], r_b,
+                     f"{miles(r_b)} personas · {miles(abs(r_a - r_b))} {'menos' if r_b <= r_a else 'más'} que por la más rápida",
+                     'bien' if r_b < r_a else 'riesgo')):
+                with col:
+                    st.markdown(_tarjeta(titulo, f"{pct(r / total)} en riesgo", detalle, tono),
+                                unsafe_allow_html=True)
+                    fig.update_layout(title=None)
+                    st.plotly_chart(_estilo(fig, 320), width='stretch', config={'displayModeBar': False})
+
+    limitaciones(escenario, corrida)
 
 
 if __name__ == "__main__":
