@@ -100,5 +100,5 @@ Reutiliza `_grafo_pequeno`, `_catalogo_pequeno` y `_parametros` de `tests/test_s
 ## Comando de prueba
 
 ```bash
-uv run --no-project --python 3.12 --with osmnx --with pytest python -m pytest tests -q
+uv run --no-project --python 3.12 --with osmnx --with osmium --with pytest python -m pytest tests -q
 ```

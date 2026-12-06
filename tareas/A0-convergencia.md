@@ -179,7 +179,7 @@ En los tests de `plan_del_cerro`, `umbral = 10`. Valores calculados a mano; úsa
 ## Comando de prueba (A0a)
 
 ```bash
-uv run --no-project --python 3.12 --with osmnx --with pytest python -m pytest tests -q
+uv run --no-project --python 3.12 --with osmnx --with osmium --with pytest python -m pytest tests -q
 ```
 
 ---
