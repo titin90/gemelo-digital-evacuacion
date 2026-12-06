@@ -1,5 +1,6 @@
 """Gemelo de la red vial: carga, atributos por tramo/nodo, sectores y destinos."""
 import json
+import math
 import sys
 from datetime import date
 from pathlib import Path
@@ -20,6 +21,7 @@ AREA_DEFAULT = REPO_ROOT / 'insumos' / 'area_grafo.geojson'
 DESTINOS_DEFAULT = REPO_ROOT / 'insumos' / 'destinos.geojson'
 SECTORES_DEFAULT = REPO_ROOT / 'insumos' / 'sectores.geojson'  # ajuste manual (opcional)
 POBLACION_ARCHIVO = 'poblacion_2017.geojson'  # scripts/poblacion_censo2017.py
+DEM_ARCHIVO = 'dem.tif'  # scripts/dem.py
 
 # Respaldo si no hay zona: BBOX Nominatim de El Olivar (lat_min, lat_max, lon_min, lon_max)
 BBOX = (-33.0400006, -33.0200006, -71.5027405, -71.4827405)
@@ -76,19 +78,103 @@ def _simplificar(G, modo):
     return H
 
 
+# Orden entre tipos solo peatonales cuando un tramo simplificado junta varios:
+# la escalera solo gana si el tramo es enteramente escalera.
+_ORDEN_PEATONAL = ('footway', 'path', 'pedestrian', 'steps')
+
+
 def tipo_highway(valor):
-    if isinstance(valor, list):
-        valor = valor[0] if valor else '?'
-    return valor or '?'
+    """Tipo único de un tramo. OSMnx deja una lista cuando simplifica tramos de tipos
+    distintos, en un orden que cambia entre corridas; la elección es determinista:
+    si hay algún tipo solo peatonal, gana ese (los autos no pasan); si no, el más lento."""
+    if not isinstance(valor, list):
+        return valor or '?'
+    tipos = sorted({v for v in valor if v})
+    if not tipos:
+        return '?'
+    peatonales = [t for t in _ORDEN_PEATONAL if t in tipos]
+    if peatonales:
+        return peatonales[0]
+    return min(tipos, key=lambda t: (SPEED_KMH.get(t, DEFAULT_SPEED_KMH), t))
 
 
-def preparar_grafo(G, modo):
+def _red_vial(red_vial=None):
+    from src.config.escenario import Escenario
+    rv = Escenario._defaults_red_vial()
+    rv.update(red_vial or {})
+    return rv
+
+
+def agregar_elevacion(G, dem):
+    """Elevación (`elevation`, m) de cada nodo desde un raster DEM. Necesita rasterio."""
+    ox.elevation.add_node_elevations_raster(G, str(dem))
+    return G
+
+
+def _elevacion(G, n):
+    z = G.nodes[n].get('elevation')
+    try:
+        z = float(z)
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(z) else z
+
+
+def tobler_kmh(pendiente):
+    """Velocidad a pie (P7-M2): v = 6 · e^(−3,5 · |S + 0,05|) km/h, S con signo según el avance."""
+    return 6.0 * math.exp(-3.5 * abs(pendiente + 0.05))
+
+
+def aplicar_pendiente(H, modo, red_vial=None):
+    """Pendiente por arista dirigida y tiempos según el sentido (punto 7).
+
+    Se aplica sobre el DiGraph ya simplificado, para que las inversas a pie tengan la
+    pendiente de su propio sentido. Necesita `elevation` en los nodos. Devuelve True si
+    se aplicó; con `efecto_pendiente` falso o sin elevaciones, deja los tiempos planos.
+    - a pie: Tobler; en `steps`, `velocidad_escaleras_ms` fija.
+    - autos: si |S| > `umbral_pendiente_autos`, velocidad libre × `factor_pendiente_autos`.
+    S = desnivel / max(largo, `largo_minimo_pendiente_m`), por la resolución del DEM (30 m).
+    """
+    rv = _red_vial(red_vial)
+    H.graph['pendiente'] = False
+    if not rv.get('efecto_pendiente', True):
+        return False
+    if not any(_elevacion(H, n) is not None for n in H.nodes):
+        return False
+    for u, v, d in H.edges(data=True):
+        zu, zv = _elevacion(H, u), _elevacion(H, v)
+        largo = d.get('length', 0.0)
+        # el DEM no resuelve pendientes en menos de su celda: el desnivel se reparte en
+        # al menos `largo_minimo_pendiente_m` (el tiempo sigue usando el largo real)
+        base = max(largo, rv['largo_minimo_pendiente_m'])
+        s = (zv - zu) / base if zu is not None and zv is not None and base > 0 else 0.0
+        d['pendiente'] = s
+        if modo == 'a_pie':
+            if d.get('highway') == 'steps':
+                speed = rv['velocidad_escaleras_ms'] * 3.6
+            else:
+                speed = tobler_kmh(s)
+        else:
+            speed = SPEED_KMH.get(d.get('highway'), DEFAULT_SPEED_KMH)
+            if abs(s) > rv['umbral_pendiente_autos']:
+                speed *= rv['factor_pendiente_autos']
+        d['speed_kmh'] = speed
+        d['time'] = largo / (speed / 3.6)
+    H.graph['pendiente'] = True
+    return True
+
+
+def preparar_grafo(G, modo, dem=None, red_vial=None):
     """Añade lat/lon, tipo, tiempo y capacidad a cada arista de un MultiDiGraph ya
     cargado y devuelve el DiGraph simplificado (ver _simplificar).
 
     modo: 'autos' o 'a_pie'. En 'autos' las vías solo peatonales se marcan
     con pedestrian_only=True (no son transitables por autos).
+    Si los nodos traen `elevation` (o se pasa `dem`), los tiempos consideran la
+    pendiente de cada sentido (aplicar_pendiente), salvo que `red_vial` la desactive.
     """
+    if dem is not None:
+        agregar_elevacion(G, dem)
     for n, d in G.nodes(data=True):
         d['lat'] = d['y']
         d['lon'] = d['x']
@@ -116,10 +202,12 @@ def preparar_grafo(G, modo):
         d['speed_kmh'] = speed
         d['time'] = length / (speed / 3.6)
         d['capacity'] = capacity
-    return _simplificar(G, modo)
+    H = _simplificar(G, modo)
+    aplicar_pendiente(H, modo, red_vial)
+    return H
 
 
-def cargar_grafo(path, modo):
+def cargar_grafo(path, modo, dem=None, red_vial=None):
     """Carga el grafo desde path (GraphML de OSMnx) y devuelve el DiGraph
     simplificado con atributos de tiempo, capacidad y tipo.
 
@@ -129,7 +217,7 @@ def cargar_grafo(path, modo):
     G = ox.load_graphml(str(path))
     if G.number_of_nodes() == 0:
         raise ValueError(f'grafo vacío: {path}')
-    return preparar_grafo(G, modo)
+    return preparar_grafo(G, modo, dem=dem, red_vial=red_vial)
 
 
 def geometria_zona(path=ZONA_DEFAULT):
@@ -227,7 +315,7 @@ def definir_destinos(bbox=BBOX):
 
 def construir_gemelo(data_dir='data', zona=ZONA_DEFAULT, poblacion=None, area=AREA_DEFAULT,
                      destinos=DESTINOS_DEFAULT, sectores_manual=SECTORES_DEFAULT,
-                     n_sectores=N_SECTORES, m2_por_persona=None):
+                     n_sectores=N_SECTORES, m2_por_persona=None, red_vial=None):
     """Carga ambos grafos, define sectores/destinos y guarda data/gemelo.json.
 
     - Población (B3): `poblacion` (por defecto `<data_dir>/poblacion_2017.geojson`) se asigna a
@@ -237,6 +325,8 @@ def construir_gemelo(data_dir='data', zona=ZONA_DEFAULT, poblacion=None, area=AR
       no existe, los 3 del bbox. Sumideros desde el área del grafo (`area`), si existe.
     - Sectores (B2): `sectores_manual` si existe; si no, automáticos por salida del cerro
       (necesita la zona). Sin zona, los cuadrantes del bbox de siempre.
+    - Pendiente (B4): si los GraphML traen elevación, los tiempos la consideran, salvo que
+      `red_vial` (grupo del escenario) traiga `efecto_pendiente: False`.
     """
     from src.config.escenario import Escenario
 
@@ -247,8 +337,8 @@ def construir_gemelo(data_dir='data', zona=ZONA_DEFAULT, poblacion=None, area=AR
     bbox = bbox_zona(zona)
     LAT_MIN, LAT_MAX, LON_MIN, LON_MAX = bbox
     zona_geom = geometria_zona(zona)
-    G_autos = cargar_grafo(data_dir / 'grafo_autos.graphml', 'autos')
-    G_pie = cargar_grafo(data_dir / 'grafo_a_pie.graphml', 'a_pie')
+    G_autos = cargar_grafo(data_dir / 'grafo_autos.graphml', 'autos', red_vial=red_vial)
+    G_pie = cargar_grafo(data_dir / 'grafo_a_pie.graphml', 'a_pie', red_vial=red_vial)
 
     # población por nodo
     if poblacion.exists():
@@ -304,6 +394,7 @@ def construir_gemelo(data_dir='data', zona=ZONA_DEFAULT, poblacion=None, area=AR
             'nodos': G.number_of_nodes(),
             'aristas': G.number_of_edges(),
             'aristas_solo_pie': ped,
+            'pendiente': G.graph.get('pendiente', False),
             'fuente': f'data/grafo_{"autos" if modo == "autos" else "a_pie"}.graphml',
         }
 

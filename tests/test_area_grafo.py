@@ -115,3 +115,13 @@ def test_a_pie_incluye_avenidas_y_no_autopistas():
     assert {'primary', 'secondary', 'tertiary'} <= WALK_TYPES
     assert not {'motorway', 'trunk'} & WALK_TYPES
     assert {'footway', 'steps', 'path'}.isdisjoint(DRIVE_TYPES)
+
+
+def test_filter_by_highway_listas_exigen_todos_los_tipos():
+    G = nx.MultiDiGraph()
+    G.add_edge(1, 2, highway=['residential', 'footway'])  # tramo simplificado mixto
+    G.add_edge(2, 3, highway=['tertiary', 'residential'])
+    autos = filter_by_highway(G, DRIVE_TYPES)
+    pie = filter_by_highway(G, WALK_TYPES)
+    assert set(autos.edges(keys=True)) == {(2, 3, 0)}  # los autos no pasan por la parte peatonal
+    assert set(pie.edges(keys=True)) == {(1, 2, 0), (2, 3, 0)}
