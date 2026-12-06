@@ -25,6 +25,19 @@ def comparar_escenarios(grafos, catalogo, cierres, parametros, semilla=None, cam
     }
 
 
+def comparacion_por_hora(hora, hora_real, comparacion_real, variante):
+    """Comparación A/B (por su cuenta / rutas del sistema) para la alerta de las `hora`.
+
+    Con `hora == hora_real` devuelve `comparacion_real` tal cual (no simula).
+    Si no, arma {'a': variante(hora, 'propia'), 'b': variante(hora, 'sistema'),
+    'titulos': comparacion_real['titulos']}.
+    """
+    if hora == hora_real:
+        return comparacion_real
+    return {'a': variante(hora, 'propia'), 'b': variante(hora, 'sistema'),
+            'titulos': comparacion_real['titulos']}
+
+
 def resumen(resultado):
     total = sum(resultado['personas_en_riesgo_por_sector'].values())
     evac = sum(resultado['personas_evacuadas_por_sector'].values())

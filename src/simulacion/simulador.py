@@ -565,10 +565,12 @@ class Simulador:
         """R2 y R3: crea un paquete para 'personas' que entran a camino[0].
 
         Salida desde el origen (en_ruta=False): si algún tramo del camino está
-        cerrado (preventivamente), reruta desde el nodo donde está; si no hay
-        camino abierto, las personas quedan en riesgo. En camino (en_ruta=True):
-        solo reruta si algún tramo del camino que falta está alcanzado por el
-        fuego; los tramos cerrados preventivamente se pueden usar.
+        cerrado (preventivamente), reruta desde el nodo donde está evitando cerrados;
+        si no hay camino sin cerrados y ningún tramo del camino original está alcanzado,
+        sale por su camino original; si algún tramo está alcanzado, reruta evitando
+        alcanzados; si tampoco hay, las personas quedan en riesgo. En camino
+        (en_ruta=True): solo reruta si algún tramo del camino que falta está alcanzado
+        por el fuego; los tramos cerrados preventivamente se pueden usar.
         Devuelve el paquete (o None si quedaron en riesgo).
         """
         g = self._grupos[grupo]
@@ -585,10 +587,18 @@ class Simulador:
             if any(self._cerrado(e, t) for e in camino):
                 u = parse_edge_id(camino[0])[0]
                 nuevo = self._reruta(grupo, u, t)
-                if nuevo is None:
-                    g.at_risk += personas
-                    return None
-                camino = nuevo
+                if nuevo is not None:
+                    camino = nuevo
+                elif not any(self._alcanzado(e, t) for e in camino):
+                    # sin alternativa sin cerrados y ningún tramo alcanzado: se sigue el camino original
+                    pass
+                else:
+                    nuevo = self._reruta(grupo, u, t, regla='alcanzado')
+                    if nuevo is not None:
+                        camino = nuevo
+                    else:
+                        g.at_risk += personas
+                        return None
         if not camino:
             g.at_risk += personas
             return None

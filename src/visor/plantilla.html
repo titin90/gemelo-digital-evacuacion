@@ -183,6 +183,22 @@ const amenaza = D.amenaza || 'el fuego';
 const esFuego = amenaza.includes('fuego');
 const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EVENTOS = D.eventos || [];
+// Momentos clave del relato sincronizado: unión de los eventos propios y de los del otro mapa.
+// Se fusionan si están a menos de 0,5 min; los del otro mapa llegan como horas del día.
+function momentosRelativos() {
+  if (!D.sync) return EVENTOS.map(e => e.t);
+  const alertaMin = ah * 60 + am;
+  const dia = new Set();
+  for (const e of EVENTOS) dia.add(alertaMin + e.t);
+  if (eventosRemotos) for (const d of eventosRemotos) dia.add(d);
+  const lista = [...dia].sort((a, b) => a - b);
+  const fusion = [];
+  for (const d of lista) {
+    if (fusion.length && d - fusion[fusion.length - 1] < 0.5) continue;
+    fusion.push(d);
+  }
+  return fusion.map(d => d - alertaMin);
+}
 
 document.getElementById('titulo').textContent = D.titulo;
 if (D.compacto) document.getElementById('app').classList.add('compacto');
@@ -288,6 +304,7 @@ function limpiarFlujo() {
 map.on('zoomend moveend', () => { proyectar(); refrescarCache(); limpiarFlujo(); dibujarPuntos(true); });
 const ID_VISOR = Math.random().toString(36).slice(2);
 let syncRemoto = false, vistaRemota = false, syncListo = false;
+let eventosRemotos = null, syncLider = false;
 function enviarSync(msg) {
   if (!D.sync) return;
   let frames;
@@ -303,6 +320,20 @@ map.on('moveend', () => {
 window.addEventListener('message', ev => {
   const m = ev.data;
   if (!m || m.visorSync !== D.sync || !D.sync || m.origen === ID_VISOR) return;
+  if (m.eventos !== undefined) {
+    const first = eventosRemotos === null;
+    eventosRemotos = m.eventos;
+    if (first) enviarSync({ eventos: EVENTOS.map(e => ah * 60 + am + e.t) });
+  }
+  if (m.accion === 'arrancar') {
+    detener();
+    syncLider = false;
+    eventoMostrado = -2;
+  }
+  if (m.accion === 'detener') {
+    detener();
+    syncLider = false;
+  }
   if (m.reloj !== undefined) {
     if (rafId !== null) detener();
     syncRemoto = true;
@@ -732,13 +763,13 @@ function irA(t) {
   dibujarPuntos(false);
   moverCursor();
   if (!enPausaRelato) mostrarEvento(eventoVigente(tau));
-  if (syncListo && !syncRemoto) enviarSync({ reloj: ah * 60 + am + tau });
+  if (syncListo && !syncRemoto && syncLider) enviarSync({ reloj: ah * 60 + am + tau });
   if (hayFlujo && !REDUCED && totalesEn(tau).calle >= 1) iniciarFlujo(); else { pararFlujo(); limpiarFlujo(); }
 }
 
 // ---------- Reproducción ----------
 const btnPlay = document.getElementById('play'), btnRelato = document.getElementById('relatar');
-let rafId = null, ultimoMs = null, modoRelato = false, enPausaRelato = false, pausaHasta = 0, proximo = 0;
+let rafId = null, ultimoMs = null, modoRelato = false, enPausaRelato = false, pausaHasta = 0, proximo = 0, momentos = [];
 function actualizarBotones() {
   const corriendo = rafId !== null;
   btnPlay.innerHTML = (corriendo && !modoRelato ? ICONO.pausa + 'Pausar' : ICONO.play + 'Libre');
@@ -759,30 +790,49 @@ function tick(ms) {
   }
   let ritmo = 1;
   if (modoRelato) {
-    const sig = proximo < EVENTOS.length ? EVENTOS[proximo].t : tMax;
+    const sig = proximo < momentos.length ? momentos[proximo] : tMax;
     if (totalesEn(tau).calle < 1 && sig - tau > 3) ritmo = 5;
   }
   let t = tau + ritmo * dt / +document.getElementById('vel').value;
-  if (modoRelato && proximo < EVENTOS.length && t >= EVENTOS[proximo].t) {
-    t = EVENTOS[proximo].t;
+  if (modoRelato && proximo < momentos.length && t >= momentos[proximo]) {
+    t = momentos[proximo];
     irA(t);
-    mostrarEvento(proximo);
+    const miIdx = EVENTOS.findIndex(e => Math.abs(e.t - t) < (D.sync ? 0.5 : 1e-6));
+    if (miIdx >= 0) mostrarEvento(miIdx);
+    else mostrarEvento(-1);
+    const esUltimo = proximo === momentos.length - 1;
+    const esFinal = EVENTOS.some(e => e.tipo === 'final' && Math.abs(e.t - t) < (D.sync ? 0.5 : 1e-6))
+                    && (!D.sync || esUltimo);
     enPausaRelato = true;
-    pausaHasta = ms + (EVENTOS[proximo].tipo === 'final' ? 1e9 : 4200);
+    pausaHasta = ms + (esFinal ? 1e9 : 4200);
     proximo++;
-    if (proximo >= EVENTOS.length) { detener(); }
+    if (esFinal) { detener(); if (D.sync && syncLider) enviarSync({ accion: 'detener' }); }
     return;
   }
-  if (t >= tMax) { irA(tMax); detener(); return; }
+  if (t >= tMax) { irA(tMax); detener(); if (D.sync && syncLider) enviarSync({ accion: 'detener' }); return; }
   irA(t);
 }
 function arrancar(relato) {
-  if (rafId !== null && modoRelato === relato) return detener();
+  if (rafId !== null && modoRelato === relato) {
+    detener();
+    if (D.sync && syncLider) enviarSync({ accion: 'detener' });
+    return;
+  }
   detener();
   modoRelato = relato;
+  if (D.sync) {
+    syncLider = true;
+    enviarSync({ accion: 'arrancar', relato: relato });
+  }
   if (relato) {
-    if (tau >= tMax - 1e-6 || proximo >= EVENTOS.length || eventoMostrado === EVENTOS.length - 1) { proximo = 0; eventoMostrado = -2; irA(Math.max(tMin, (EVENTOS[0] ? EVENTOS[0].t : tMin) - 3)); }
-    else proximo = EVENTOS.findIndex(e => e.t > tau + 1e-6); if (proximo < 0) proximo = EVENTOS.length;
+    momentos = momentosRelativos();
+    if (tau >= tMax - 1e-6 || proximo >= momentos.length || eventoMostrado === EVENTOS.length - 1) {
+      proximo = 0; eventoMostrado = -2;
+      irA(Math.max(tMin, (momentos.length ? momentos[0] : tMin) - 3));
+    } else {
+      proximo = momentos.findIndex(m => m > tau + 1e-6);
+      if (proximo < 0) proximo = momentos.length;
+    }
   } else if (tau >= tMax) irA(tMin);
   rafId = requestAnimationFrame(tick);
   actualizarBotones();
@@ -800,6 +850,7 @@ document.getElementById('r-txt').textContent = D.compacto ? 'Presiona «Ver el r
   : `Cada punto son ${D.personas_por_punto || 10} residentes en el lugar donde viven. Presiona «Ver el relato» para recorrer los momentos clave.`;
 tarjeta.className = 'visible ev-alerta';
 syncListo = true;
+if (D.sync) enviarSync({ eventos: EVENTOS.map(e => ah * 60 + am + e.t) });
 </script>
 </body>
 </html>
