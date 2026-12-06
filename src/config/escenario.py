@@ -23,6 +23,34 @@ def cargar_comportamiento(nombre, scenarios_dir=None):
     return {k: v for k, v in data.items() if not k.startswith("_")}
 
 
+def traducir_comportamiento(c, base=None):
+    """Traduce las claves del escenario al formato del simulador.
+
+    Solo traduce las claves presentes en `c`; las demás se ignoran. Si `c` trae solo
+    uno de t5/t95, el otro sale de `base` (el comportamiento global del escenario);
+    si no hay `base`, no se emite `tiempo_salida`.
+    """
+    out = {}
+    if 'pct_sale_antes_alerta' in c:
+        out['pct_sale_antes'] = c['pct_sale_antes_alerta']
+    if 'pct_no_sale' in c:
+        out['pct_no_sale'] = c['pct_no_sale']
+    if 'pct_obedece' in c:
+        out['pct_obedece'] = c['pct_obedece']
+    if 'proporcion_auto_pie' in c:
+        out['proporcion_auto_pie'] = c['proporcion_auto_pie']
+    if 'tiempo_salida_t5_min' in c or 'tiempo_salida_t95_min' in c:
+        t5 = c.get('tiempo_salida_t5_min')
+        t95 = c.get('tiempo_salida_t95_min')
+        if t5 is None and base is not None:
+            t5 = base.get('tiempo_salida_t5_min')
+        if t95 is None and base is not None:
+            t95 = base.get('tiempo_salida_t95_min')
+        if t5 is not None and t95 is not None:
+            out['tiempo_salida'] = (t5, t95)
+    return out
+
+
 class Escenario:
     """Representa un escenario: caso, tiempo, grupos de parámetros editables."""
 
@@ -127,6 +155,8 @@ class Escenario:
             "distancia_salida_espontanea_m": 1000,
             "control_mediana_max_min": 75,
             "comportamiento_ruta_cerrada": "ruta_abierta_mas_cercana",
+            "por_sector": {},
+            "campamentos_comportamiento": "pesimista",  # P8-S1
         }
 
     def aplicar_comportamiento(self, nombre, scenarios_dir=None):
@@ -137,17 +167,23 @@ class Escenario:
                                **valores, "escenario_comportamiento": nombre}
         return self
 
-    def parametros_simulacion(self, semilla=42):
+    def parametros_simulacion(self, semilla=42, subsectores_campamento=()):
         """Traduce el escenario al diccionario de parámetros del simulador."""
         c = self.comportamiento
+        globales = traducir_comportamiento(c)
+        comportamiento_por_sector = {}
+        for sid in subsectores_campamento:
+            comportamiento_por_sector[sid] = traducir_comportamiento(
+                cargar_comportamiento(c.get("campamentos_comportamiento", "pesimista")))
+        for sid, v in (c.get("por_sector") or {}).items():
+            comportamiento_por_sector[sid] = {
+                **comportamiento_por_sector.get(sid, {}),
+                **traducir_comportamiento(v, base=c),
+            }
         return {
             "hora_alerta": self.hora_alerta,
-            "pct_sale_antes": c["pct_sale_antes_alerta"],
-            "pct_no_sale": c["pct_no_sale"],
-            "pct_obedece": c["pct_obedece"],
+            **globales,
             "distribucion_salida": c["distribucion_salida"],
-            "tiempo_salida": (c["tiempo_salida_t5_min"], c["tiempo_salida_t95_min"]),
-            "proporcion_auto_pie": c["proporcion_auto_pie"],
             "pct_presentes": self.poblacion.get("pct_presentes", 1.0),
             "margen_distancia": self.amenaza.get("margen_distancia_m", 100),
             "convergencia": {
@@ -160,6 +196,7 @@ class Escenario:
             "duracion": _minutos(self.duracion),
             "paso": _minutos(self.paso_simulacion),
             "semilla": semilla,
+            "comportamiento_por_sector": comportamiento_por_sector,
         }
 
     @staticmethod
