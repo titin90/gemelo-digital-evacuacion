@@ -192,13 +192,13 @@
       "id": "K14",
       "dimension": "Operación",
       "nombre": "Tiempo de cómputo del reloj de decisión",
-      "valor": 21.98827815055847,
+      "valor": 2.711153030395508,
       "unidad": "s",
       "unidad_ref": "s",
       "base": null,
       "sistema": null,
       "mejor": "menor",
-      "lectura": "Barrido completo con y sin rutas: 28 simulaciones, 0,8 s por simulación en paralelo. La meta de `producto.md` es «pocos segundos» por corrida."
+      "lectura": "Barrido completo con y sin rutas: 28 simulaciones, 0,1 s por simulación en paralelo. La meta de `producto.md` es «pocos segundos» por corrida."
     },
     {
       "id": "K15",

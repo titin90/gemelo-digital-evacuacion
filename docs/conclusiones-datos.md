@@ -1,6 +1,6 @@
 # Conclusiones por punto: datos de entrada
 
-Estado al 2026-12-06. Parte de `lo-que-falta.md` y registra qué se decidió en cada punto, cómo se ejecuta y qué supuestos introduce. Ningún paso de este archivo se ha ejecutado todavía: es la receta.
+Estado al 2026-12-06. Registra qué se decidió en cada punto sobre los datos de entrada, cómo se ejecuta y qué supuestos introduce.
 
 Cómo se usa: se agrega una sección por punto a medida que se revisa. La sección final, **Supuestos y métodos**, junta todo lo que hay que trasladar a la documentación general (`Gemelo digital de evacuación - descripción del producto.md`).
 
@@ -32,10 +32,10 @@ Las isócronas se dibujan a mano, pero no solo desde la cronología: las **horas
 | Cronología de prensa | Hitos: 17:39, 18:20, 18:32, 18:37 | Geometría | Contraste con GOES |
 | NASA FIRMS (VIIRS) | Puntos de calor de unos 375 m | Horas entre 17:30 y 19:30 | Opcional: no se usa |
 
-### Por qué cambia lo que proponía `lo-que-falta.md`
+### Por qué estas fuentes y no otras
 
 - **FIRMS no cubre la ventana crítica.** Los satélites VIIRS pasan unas dos veces al día (cerca de 13:30 y 01:30 hora solar). El 2 de febrero eso da una imagen antes de que el fuego llegue a la ciudad y otra de madrugada, ninguna entre 17:30 y 19:30. La clave no resuelve las horas intermedias.
-- **GOES-16 sí es descargable.** `lo-que-falta.md` dice que no hay producto público claro. Sí lo hay: el bucket público `noaa-goes16` de AWS tiene `ABI-L2-FDCF` para el 2 de febrero de 2024, un archivo cada 10 minutos, sin clave. Se verificó el listado de archivos de 20:00 a 22:59 UTC (18 archivos de unos 3 MB); no se descargó ninguno.
+- **GOES-16 sí es descargable.** Hay un producto público: el bucket público `noaa-goes16` de AWS tiene `ABI-L2-FDCF` para el 2 de febrero de 2024, un archivo cada 10 minutos, sin clave. Se verificó el listado de archivos de 20:00 a 22:59 UTC (18 archivos de unos 3 MB); no se descargó ninguno.
 - **El perímetro no necesita una publicación oficial.** Se obtiene de imágenes Sentinel-2 gratuitas comparando antes y después del incendio.
 - **La velocidad de avance de 1–2 km/h no tiene fuente.** No se usa para dibujar. Si alguna vez se usa, va declarada como supuesto.
 - **El equipo ya tenía datos GOES.** El plan de desarrollo original dice «GOES lo ve en la periferia 17:30 y en El Olivar 18:20 (nuestros datos)». Antes de ejecutar el paso A, preguntar quién lo hizo: puede que ya tenga los archivos.

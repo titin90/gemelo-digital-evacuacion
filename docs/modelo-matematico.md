@@ -1,6 +1,6 @@
 # Modelo matemático de la evacuación
 
-Estado al 2026-12-06. Describe el modelo **después de A0** (`tareas/A0-convergencia.md`): flujo con tiempo de viaje y capacidad compartida (A0c), y convergencia con reparto (A0a y A0b). Cuando el código y este documento no coinciden, manda este documento y se corrige el código.
+Estado al 2026-12-06. Describe el modelo: flujo con tiempo de viaje y capacidad compartida (A0c), y convergencia con reparto (A0a y A0b). Cuando el código y este documento no coinciden, manda este documento y se corrige el código.
 
 El modelo tiene cuatro partes, que se ejecutan juntas en cada paso de tiempo:
 
@@ -288,7 +288,7 @@ Indicadores que entrega la simulación:
 6. **Destinos sin capacidad.** Un destino recibe a todos los que llegan. Un destino queda «cerrado» solo cuando se cierran los tramos que llegan a él.
 7. **Reruteo informado.** Quien encuentra su camino cerrado conoce los cierres vigentes, pero no los futuros.
 8. **Comportamiento homogéneo por sector** hasta A5.
-9. **Espera como si toda la demanda llegara a la vez.** M1 y M3b usan $d / \sum C$ aunque las salidas se reparten en el tiempo. Sobrevalora repartir por rutas más largas cuando la demanda es alta (con ×10 población, 99 min con convergencia contra 90 sin ella). Mejoras anotadas en A0d (`tareas/flujo-A.md`): espera $\max(0,\ t + d/\sum C - \bar\tau)$ y/o reportar la corrida con y sin convergencia.
+9. **Espera como si toda la demanda llegara a la vez.** M1 y M3b usan $d / \sum C$ aunque las salidas se reparten en el tiempo. Sobrevalora repartir por rutas más largas cuando la demanda es alta (con ×10 población, 99 min con convergencia contra 90 sin ella). Mejoras posibles: espera $\max(0,\ t + d/\sum C - \bar\tau)$ y/o reportar la corrida con y sin convergencia.
 
 ---
 

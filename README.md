@@ -149,8 +149,8 @@ Es la misma simulación con `pct_obedece = 0`: todos toman la ruta más rápida 
 
 ## Tiempos de cómputo
 
-- **Una simulación completa** de Viña (15.011 personas, 180 min a paso de 1 min, 2 modos) toma unos 0,8 s.
-- **El barrido de horas de alerta** son 14 horas × 2 variantes (con y sin rutas), o sea 28 simulaciones. Corre en paralelo con `multiprocessing` (fork, grafos compartidos por herencia) y toma unos 22 s en un portátil.
+- **Una simulación completa** de Viña (15.011 personas, 180 min a paso de 1 min, 2 modos) toma unos 0,4 s en un solo núcleo.
+- **El barrido de horas de alerta** son 14 horas × 2 variantes (con y sin rutas), o sea 28 simulaciones. Corre en paralelo con `multiprocessing` (fork, grafos compartidos por herencia) y toma unos 2,7 s en un portátil (unos 11 s en un solo núcleo).
 - **«Simular escenario» en la app** demora unos 5 s localmente: la alerta real más el barrido. En Streamlit Cloud el barrido corre en un solo proceso (`SIMULACION_PROCESOS=1`) por la memoria disponible.
 - Las variantes del visor (otra hora u otro modo de rutas) se simulan bajo demanda y quedan en caché.
 
@@ -162,7 +162,7 @@ Es la misma simulación con `pct_obedece = 0`: todos toman la ruta más rápida 
 | Elevación | Copernicus DEM GLO-30, con SRTM de respaldo | Pendiente y velocidad por tramo |
 | Población | Censo 2017, manzanas (servicio ArcGIS del INE) | Residentes por nodo |
 | Campamentos | Catastro de Campamentos del Minvu | Población adicional por sector |
-| Fuego activo | GOES-16 FDC y NASA FIRMS (VIIRS/MODIS), 2 y 3 de febrero de 2024 | Isócronas del frente y cierres |
+| Fuego activo | GOES-16 ABI-L2-FDCF (bucket público `noaa-goes16` de AWS), cada 10 min el 2 de febrero de 2024 | Calibra las isócronas del frente y los cierres. FIRMS (VIIRS) se descartó: sus pasadas no cubren la ventana de 17:30 a 19:30 |
 | Área quemada | Sentinel-2 L2A (dNBR) | Perímetro del incendio |
 | Aluvión 2026 | Cauce de OSM, trayectoria y calles reportadas por la prensa | Cierres del caso aluvión |
 | Puntos de encuentro | Dibujados en `insumos/destinos*.geojson` | Destinos de las rutas |
@@ -199,6 +199,7 @@ python3.12 -m venv .venv
 - [docs/producto.md](docs/producto.md): el producto y sus componentes.
 - [docs/kpis.md](docs/kpis.md): KPIs por caso.
 - [docs/conclusiones-datos.md](docs/conclusiones-datos.md): decisiones sobre los datos.
+- `docs/revision/`: mapas HTML para revisar el perímetro y las isócronas de 2024.
 
 ## Stack
 

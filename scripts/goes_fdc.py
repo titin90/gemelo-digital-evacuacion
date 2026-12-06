@@ -27,7 +27,7 @@ FIRE = {10: "procesado", 11: "saturado", 12: "nube", 13: "prob alta",
         14: "prob media", 15: "prob baja"}
 FIRE.update({k + 20: v + " (filtrado)" for k, v in list(FIRE.items())})
 
-dl = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "goes_fdc"
+dl = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "data" / "goes_fdc"
 out_csv = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / "data" / "goes_fdc_vina_2024.csv"
 dl.mkdir(exist_ok=True)
 out_csv.parent.mkdir(parents=True, exist_ok=True)

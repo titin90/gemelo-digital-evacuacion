@@ -23,7 +23,7 @@ Población modelada: 15.011 personas.
 | K11 | Eficiencia | Reducción de la peor cola en una calle | **20 %** | 879 | 701 |
 | K12 | Eficiencia | Tramos desbordados evitados | **3 tramos** | 11 | 8 |
 | K13 | Eficiencia | Reducción de la exposición en la calle | **-5 %** | 123.984 | 129.794 |
-| K14 | Operación | Tiempo de cómputo del reloj de decisión | **22,0 s** | — | — |
+| K14 | Operación | Tiempo de cómputo del reloj de decisión | **2,7 s** | — | — |
 | K15 | Operación | Sectores con ruta y margen seguro | **0 %** | — | — |
 | K16 | Operación | Mensajes SAE listos para enviar | **100 %** | — | — |
 | K17 | Robustez | Personas fuera de riesgo gracias a las rutas, según comportamiento | **436 a 648 personas** | — | — |
@@ -45,7 +45,7 @@ Población modelada: 15.011 personas.
 - **K11** Personas acumuladas en el tramo más saturado: menos cola, menos calles colapsadas como en 2024.
 - **K12** Calles donde la cola no cabe en la calle (riesgo de autos abandonados que bloquean la vía).
 - **K13** Personas·minuto en tránsito: cuánto rato pasa la gente en la calle mientras avanza la amenaza.
-- **K14** Barrido completo con y sin rutas: 28 simulaciones, 0,8 s por simulación en paralelo. La meta de `producto.md` es «pocos segundos» por corrida.
+- **K14** Barrido completo con y sin rutas: 28 simulaciones, 0,1 s por simulación en paralelo. La meta de `producto.md` es «pocos segundos» por corrida.
 - **K15** 0 de 4 sectores tienen una ruta asignada con margen; el resto se marca para decisión humana.
 - **K16** 4 de 4 sectores con mensaje de hasta 90 caracteres y ruta concreta.
 - **K17** Rango entre los perfiles base 436, pesimista 527, optimista 648. Si el rango no cruza cero, el aporte no depende de los supuestos de comportamiento.
@@ -69,7 +69,7 @@ Población modelada: 5.984 personas.
 | K11 | Eficiencia | Reducción de la peor cola en una calle | **0 %** | 553 | 553 |
 | K12 | Eficiencia | Tramos desbordados evitados | **-2 tramos** | 10 | 12 |
 | K13 | Eficiencia | Reducción de la exposición en la calle | **-14 %** | 46.988 | 53.687 |
-| K14 | Operación | Tiempo de cómputo del reloj de decisión | **8,9 s** | — | — |
+| K14 | Operación | Tiempo de cómputo del reloj de decisión | **0,7 s** | — | — |
 | K15 | Operación | Sectores con ruta y margen seguro | **50 %** | — | — |
 | K16 | Operación | Mensajes SAE listos para enviar | **100 %** | — | — |
 | K17 | Robustez | Personas fuera de riesgo gracias a las rutas, según comportamiento | **-159 a 388 personas** | — | — |
@@ -89,7 +89,7 @@ Población modelada: 5.984 personas.
 - **K11** Personas acumuladas en el tramo más saturado: menos cola, menos calles colapsadas como en 2024.
 - **K12** Calles donde la cola no cabe en la calle (riesgo de autos abandonados que bloquean la vía).
 - **K13** Personas·minuto en tránsito: cuánto rato pasa la gente en la calle mientras avanza la amenaza.
-- **K14** Barrido completo con y sin rutas: 26 simulaciones, 0,3 s por simulación en paralelo. La meta de `producto.md` es «pocos segundos» por corrida.
+- **K14** Barrido completo con y sin rutas: 26 simulaciones, 0,0 s por simulación en paralelo. La meta de `producto.md` es «pocos segundos» por corrida.
 - **K15** 1 de 2 sectores tienen una ruta asignada con margen; el resto se marca para decisión humana.
 - **K16** 2 de 2 sectores con mensaje de hasta 90 caracteres y ruta concreta.
 - **K17** Rango entre los perfiles base 83, pesimista -159, optimista 388. Si el rango no cruza cero, el aporte no depende de los supuestos de comportamiento.
