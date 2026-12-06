@@ -1,4 +1,5 @@
 """Interfaz Streamlit: gemelo digital de evacuación."""
+import base64
 import json
 import sys
 import time
@@ -34,6 +35,8 @@ from src.kpis import kpis_caso
 from src.kpis.indicadores import favorable, formatear, unidad_visible
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+LOGO = Path(__file__).resolve().parent / 'logo.svg'
+LOGO_B64 = base64.b64encode(LOGO.read_bytes()).decode()
 ESTILO = Path(__file__).resolve().parent / 'estilo.css'
 
 ESCENARIOS_DISPONIBLES = ["ejemplo_vina_2024", "aluvion_2026"]
@@ -436,23 +439,6 @@ def tab_kpis(corrida, escenario, info, gemelo, catalogo):
                        file_name=f"kpis_{escenario.caso}.json", mime='application/json')
 
 
-def limitaciones(escenario, corrida):
-    items = ["Las cifras son personas en riesgo bajo los supuestos del escenario, no víctimas.",
-             "Los valores de partida de los supuestos son una convención del equipo, no datos observados: "
-             "conviene probar el rango."]
-    if not escenario.poblacion.get('campamentos_modelados'):
-        items.append(escenario.poblacion.get('aviso_campamentos', 'No incluye campamentos.'))
-    if corrida:
-        desbordes = corrida['resultado'].get('desbordes_por_tramo') or []
-        if desbordes:
-            items.append(f"En {len(desbordes)} tramos la cola supera lo que cabe en la calle. El modelo no propaga "
-                         "colas hacia atrás, así que ahí subestima la congestión.")
-        items.append(f"Simulación calculada en {corrida['segundos']:.0f} s "
-                     f"({len(corrida['barrido'] or [])} horas de alerta evaluadas).")
-    st.markdown('<div class="limites"><b>Alcance y limitaciones</b><ul>' +
-                ''.join(f'<li>{escape(t)}</li>' for t in items) + '</ul></div>', unsafe_allow_html=True)
-
-
 # ---------- Página ----------
 
 SUPUESTOS = [
@@ -503,13 +489,14 @@ def editar_supuestos(escenario):
 
 
 def main():
-    st.set_page_config(page_title="Gemelo digital de evacuación", layout="wide",
+    st.set_page_config(page_title="Ruteo · Gemelo digital de evacuación", page_icon=str(LOGO), layout="wide",
                        initial_sidebar_state="expanded")
     st.html(f"<style>{ESTILO.read_text(encoding='utf-8')}</style>")
 
     with st.sidebar:
-        st.markdown('<p class="marca">Gemelo digital de evacuación</p>'
-                    '<p class="marca-sub">Apoyo a la decisión de alerta y rutas</p>', unsafe_allow_html=True)
+        st.markdown(f'<div class="marca"><img src="data:image/svg+xml;base64,{LOGO_B64}" alt="">'
+                    '<div><div class="marca-nombre">Ruteo</div>'
+                    '<div class="marca-sub">Gemelo digital de evacuación</div></div></div>', unsafe_allow_html=True)
         st.markdown('<p class="paso primero">1 · Caso</p>', unsafe_allow_html=True)
         escenario_nombre = st.selectbox("Caso", ESCENARIOS_DISPONIBLES, label_visibility='collapsed',
                                         format_func=lambda k: CASOS.get(k, {}).get('nombre', k))
@@ -664,7 +651,6 @@ def main():
         corrida = None
     if not corrida or not gemelo:
         estado_inicial(gemelo, info['amenaza'])
-        limitaciones(escenario, None)
         return
     if corrida['firma'] != firma:
         st.markdown('<div class="aviso">Cambiaste los supuestos. Los resultados de abajo son de la simulación '
@@ -834,7 +820,6 @@ def main():
                     'cuenta, con la línea base al lado de cada uno.</p>', unsafe_allow_html=True)
         tab_kpis(corrida, escenario, info, gemelo, catalogo)
 
-    limitaciones(escenario, corrida)
 
 
 if __name__ == "__main__":

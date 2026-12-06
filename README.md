@@ -1,5 +1,5 @@
 ---
-title: Gemelo digital de evacuación
+title: Ruteo
 colorFrom: blue
 colorTo: gray
 sdk: docker
@@ -8,7 +8,7 @@ pinned: false
 short_description: Rutas de evacuación ante incendios y aluviones
 ---
 
-# Gemelo digital de evacuación
+# Ruteo · Gemelo digital de evacuación
 
 Plataforma de prueba para SENAPRED: gemelo digital de la red vial de un cerro (El Olivar / Villa Independencia, Viña del Mar) que muestra cómo las rutas de evacuación precalculadas se van reduciendo a las que siguen disponibles mientras avanza una catástrofe, y cuántas personas quedan en riesgo según la hora de la alerta.
 
