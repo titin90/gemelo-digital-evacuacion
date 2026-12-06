@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rutas y congestión</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#0f172a; --mut:#64748b; --line:#e2e8f0; --bg:#f8fafc; --navy:#1e3a5f;
+          --riesgo:#b91c1c; --aviso:#9a5b00; --ok:#15803d; --cortada:#111827; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; font:13px/1.45 'IBM Plex Sans', system-ui, sans-serif; color:var(--ink); }
+  #app { display:grid; grid-template-columns:1fr 360px; grid-template-rows:auto 1fr; height:100%;
+         border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  #barra { grid-row:1; grid-column:1; display:grid; grid-template-columns:auto 1fr auto; gap:6px 14px; align-items:center;
+           padding:10px 14px 8px; border-bottom:1px solid var(--line); background:#fff; }
+  #mapa { grid-row:2; grid-column:1; background:#eef2f6; position:relative; }
+  .leaflet-tile-pane { filter:grayscale(1) contrast(.85) brightness(1.08); opacity:.7; }
+  #panel { grid-row:1 / span 2; grid-column:2; border-left:1px solid var(--line); padding:14px 14px 12px; overflow:auto; background:var(--bg); }
+
+  button { font:inherit; font-weight:500; display:inline-flex; align-items:center; gap:6px; padding:7px 12px;
+           border:1px solid var(--navy); background:#fff; color:var(--navy); border-radius:6px; cursor:pointer; white-space:nowrap; }
+  button:hover:not(:disabled) { background:#f1f5f9; }
+  button:disabled { opacity:.35; cursor:default; }
+  button svg { width:12px; height:12px; fill:currentColor; }
+  #centro { text-align:center; }
+  #hora { font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; line-height:1.1; }
+  #sub { color:var(--mut); font-size:12.5px; }
+  #pista { grid-column:1 / span 3; position:relative; height:22px; cursor:pointer; user-select:none; }
+  #pista .riel { position:absolute; left:6px; right:6px; top:10px; height:2px; background:var(--line); }
+  #pista .marca { position:absolute; top:5px; width:12px; height:12px; margin-left:-6px; border-radius:50%;
+                  background:#fff; border:2px solid #94a3b8; }
+  #pista .marca.pasada { border-color:var(--navy); }
+  #pista .marca.activa { background:var(--navy); border-color:var(--navy); transform:scale(1.25); }
+  #pista .marca:hover { border-color:var(--navy); }
+
+  h2 { font-size:11px; font-weight:600; margin:16px 0 8px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); }
+  h2:first-child { margin-top:0; }
+  .aviso { border:1px solid #fcd9a8; background:#fffbf3; border-radius:6px; padding:9px 12px; font-size:13px; }
+  .aviso ul { margin:6px 0 0; padding-left:18px; }
+  .aviso li { margin:3px 0; }
+  .nota { color:var(--mut); font-size:12.5px; }
+  .sector { border:1px solid var(--line); border-left:4px solid var(--c); padding:7px 10px; margin:6px 0; background:#fff;
+            border-radius:5px; cursor:default; transition:box-shadow .15s; }
+  .sector.cambio { box-shadow:0 0 0 2px #f59e0b inset; }
+  .sector:hover { box-shadow:0 0 0 2px var(--navy) inset; }
+  .sector > b { display:block; font-weight:600; font-size:12.5px; margin-bottom:2px; }
+  .fila { display:grid; grid-template-columns:44px 1fr auto; gap:2px 8px; font-size:12px; padding:2px 0; }
+  .fila .modo { font-size:10px; font-weight:600; text-transform:uppercase; color:var(--mut); padding-top:1px; }
+  .fila .rep { font-variant-numeric:tabular-nums; font-weight:600; text-align:right; }
+  .fila .mg { grid-column:2 / span 2; color:var(--mut); font-size:11.5px; margin-top:-2px; }
+  .etq { display:inline-block; font-size:10.5px; font-weight:600; border-radius:4px; padding:0 5px; margin-left:4px; }
+  .etq.confirmar { color:var(--aviso); background:#fff4e0; }
+  .etq.humana { color:var(--riesgo); background:#fdecec; }
+  .pie { color:var(--mut); font-size:11.5px; margin-top:12px; border-top:1px solid var(--line); padding-top:8px; }
+
+  #leyenda { position:absolute; z-index:800; left:10px; bottom:10px; background:rgba(255,255,255,.95); border:1px solid var(--line);
+             border-radius:8px; padding:8px 11px; font-size:11.5px; line-height:1.3; }
+  #leyenda div { display:flex; align-items:center; gap:7px; margin:2px 0; }
+  .ln { width:22px; flex:none; }
+  .pt { width:9px; height:9px; border-radius:50%; flex:none; border:1.5px solid #fff; box-shadow:0 0 0 1px #cbd5e1; }
+  .leaflet-tooltip { font:12px 'IBM Plex Sans', system-ui, sans-serif; }
+  @media (max-width:820px) { #app { grid-template-columns:1fr; grid-template-rows:auto 1fr auto; }
+    #panel { grid-row:3; grid-column:1; border-left:0; border-top:1px solid var(--line); max-height:40%; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="barra">
+    <button id="ant" title="Cambio anterior (←)"><svg viewBox="0 0 10 10"><path d="M7 0 2 5l5 5z"/></svg>Cambio anterior</button>
+    <div id="centro"><div id="hora"></div><div id="sub"></div></div>
+    <button id="sig" title="Cambio siguiente (→)">Cambio siguiente<svg viewBox="0 0 10 10"><path d="m3 0 5 5-5 5z"/></svg></button>
+    <div id="pista"><div class="riel"></div></div>
+  </div>
+  <div id="mapa">
+    <div id="leyenda">
+      <div><span class="ln" style="height:7px;background:#2563eb;opacity:.45;border-radius:2px"></span>Ruta a pie (color del sector)</div>
+      <div><span class="ln" style="height:3px;background:repeating-linear-gradient(90deg,#2563eb 0 9px,transparent 9px 16px)"></span>Ruta en auto</div>
+      <div><span class="ln" style="height:3px;background:repeating-linear-gradient(90deg,#2563eb 0 2px,transparent 2px 6px)"></span>Ruta antes del cambio</div>
+      <div><span class="ln" style="height:3px;background:repeating-linear-gradient(90deg,#94a3b8 0 6px,transparent 6px 10px)"></span>Descartada por falta de margen</div>
+      <div><span class="ln" style="height:3px;background:repeating-linear-gradient(90deg,#111827 0 5px,transparent 5px 9px)"></span>Calle cortada en ese minuto</div>
+      <div><span class="ln" style="height:7px;background:#b91c1c;opacity:.6;border-radius:2px"></span>Tramo con cola desbordada</div>
+      <div><span class="pt" style="background:#15803d"></span>Punto de encuentro
+           <span class="pt" style="background:#475569;margin-left:8px"></span>Salida del área</div>
+    </div>
+  </div>
+  <div id="panel"></div>
+</div>
+<script>
+const D = /*__DATOS__*/null;
+const MODO = {pie: 'A pie', auto: 'Auto'};
+const fmt = n => Math.round(n).toLocaleString('es-CL');
+const pct = f => Math.round(f * 100) + ' %';
+const el = (tag, attrs = {}, ...hijos) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === 'style' ? e.style.cssText = v : e.setAttribute(k, v);
+  for (const h of hijos) e.append(h);
+  return e;
+};
+
+const mapa = L.map('mapa', {zoomControl: true, preferCanvas: true, keyboard: false});
+mapa.fitBounds(D.bbox);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+            {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(mapa);
+L.control.scale({imperial: false}).addTo(mapa);
+const lienzo = L.canvas({padding: 0.3, tolerance: 4});
+
+for (const s of D.sectores)
+  L.geoJSON(s.geo, {style: {color: s.color, weight: 1.5, fillOpacity: 0.07, dashArray: '4 4'}, interactive: true})
+    .bindTooltip(`${s.nombre} · ${fmt(s.poblacion)} residentes`, {sticky: true}).addTo(mapa);
+for (const d of D.desbordes)
+  L.polyline(d.coords, {color: '#b91c1c', weight: 8, opacity: 0.55, renderer: lienzo}).bindTooltip(d.texto).addTo(mapa);
+const capaCortadas = L.layerGroup().addTo(mapa);
+const capaRutas = L.layerGroup().addTo(mapa);
+const capaDestinos = L.layerGroup().addTo(mapa);
+for (const d of D.destinos)
+  L.circleMarker([d.lat, d.lon], {radius: d.sumidero ? 5 : 7, weight: 2, color: '#fff', fillOpacity: 1,
+                                  fillColor: d.sumidero ? '#475569' : '#15803d'})
+    .bindTooltip(d.nombre + (d.sumidero ? '' : ` · capacidad ${fmt(d.capacidad)}`)).addTo(capaDestinos);
+
+// las calles cortadas se crean una vez; cada paso solo muestra las que ya cortó la amenaza
+const lineasCortadas = D.cortadas.map(([m, a, b]) => [m, L.polyline([a, b], {color: '#111827', weight: 3, opacity: 0.85,
+  dashArray: '5,4', renderer: lienzo}).bindTooltip('Calle cortada por la amenaza')]);
+
+const nombreSector = id => D.nombres_sector[id] || id;
+let i = 0, foco = null;
+
+function dibujarRutas() {
+  const p = D.pasos[i], prev = i > 0 ? D.pasos[i - 1] : null;
+  const cambiadas = new Set(p.cambios.map(c => c.clave));
+  const resaltar = foco ? (c => c.startsWith(foco + '|')) : (cambiadas.size ? (c => cambiadas.has(c)) : null);
+  capaRutas.clearLayers();
+  for (const rid of p.descartadas) {
+    const r = D.rutas[rid];
+    L.polyline(r.coords, {color: '#94a3b8', weight: 2.5, dashArray: '6,6', opacity: resaltar ? 0.35 : 0.9,
+                          renderer: lienzo}).bindTooltip('Descartada: ' + r.nombre).addTo(capaRutas);
+  }
+  if (prev && !foco)
+    for (const a of prev.asignacion) {
+      const clave = a.sector + '|' + a.modo;
+      if (!cambiadas.has(clave) || p.asignacion.some(b => b.sector === a.sector && b.modo === a.modo && b.ruta === a.ruta)) continue;
+      L.polyline(D.rutas[a.ruta].coords, {color: D.colores[a.sector] || '#1e3a5f', weight: 3, dashArray: '2,6', opacity: 0.9,
+                                           renderer: lienzo})
+        .bindTooltip(`Antes: ${nombreSector(a.sector)} · ${MODO[a.modo] || a.modo} · ${D.rutas[a.ruta].nombre}`).addTo(capaRutas);
+    }
+  for (const a of p.asignacion) {
+    const auto = a.modo === 'auto', clave = a.sector + '|' + a.modo;
+    const tenue = resaltar && !resaltar(clave);
+    L.polyline(D.rutas[a.ruta].coords, {
+      color: D.colores[a.sector] || '#1e3a5f', renderer: lienzo,
+      weight: auto ? 2.5 + 2 * a.fraccion : 5 + 5 * a.fraccion,
+      opacity: (auto ? 0.95 : 0.45) * (tenue ? 0.3 : 1), dashArray: auto ? '9,7' : null,
+    }).bindTooltip(`${nombreSector(a.sector)} · ${MODO[a.modo] || a.modo} · ${D.rutas[a.ruta].nombre} · ${pct(a.fraccion)}`)
+      .addTo(capaRutas);
+  }
+}
+
+function panel() {
+  const p = D.pasos[i], cont = document.getElementById('panel');
+  const nCortadas = D.cortadas.filter(c => c[0] <= p.t).length;
+  cont.replaceChildren();
+  if (p.cambios.length) {
+    const ul = el('ul');
+    for (const c of p.cambios)
+      ul.append(el('li', {}, el('b', {}, `${c.sector} · ${c.modo.toLowerCase()}`), `: ${c.de || 'sin ruta'} → `,
+                   el('b', {}, c.a || 'sin ruta: decisión humana')));
+    cont.append(el('h2', {}, 'Qué cambia'),
+                el('div', {class: 'aviso'}, el('b', {}, p.hora),
+                   ` · la amenaza ya cortó ${fmt(nCortadas)} tramos y el sistema reasigna:`, ul));
+  } else {
+    cont.append(el('h2', {}, 'Plan inicial'),
+                el('p', {class: 'nota'}, el('b', {}, p.hora),
+                   ` · ${fmt(nCortadas)} tramos ya cortados por la amenaza. Así reparte el sistema a cada sector al emitir la alerta.`));
+  }
+  cont.append(el('h2', {}, 'Reparto en este momento'));
+  const cambiados = new Set(p.cambios.map(c => c.clave.split('|')[0]));
+  const grupos = new Map();
+  for (const f of p.filas) {
+    if (!grupos.has(f.sector)) grupos.set(f.sector, []);
+    grupos.get(f.sector).push(f);
+  }
+  for (const [sector, filas] of grupos) {
+    const caja = el('div', {class: 'sector' + (cambiados.has(sector) ? ' cambio' : ''),
+                            style: `--c:${D.colores[sector] || '#1e3a5f'}`}, el('b', {}, filas[0].sector_txt));
+    for (const f of filas) {
+      const destino = el('span', {}, f.destino || '—');
+      if (f.estado === 'confirmar') destino.append(el('span', {class: 'etq confirmar'}, 'Confirmar'));
+      if (f.estado === 'humana') destino.append(el('span', {class: 'etq humana'}, 'Decisión humana: refugio u otro destino'));
+      caja.append(el('div', {class: 'fila'}, el('span', {class: 'modo'}, MODO[f.modo] || f.modo), destino,
+                     el('span', {class: 'rep'}, f.reparto == null ? '' : pct(f.reparto)),
+                     ...(f.margen ? [el('span', {class: 'mg'}, 'Margen al cierre: ' + f.margen)] : [])));
+    }
+    caja.addEventListener('mouseenter', () => { foco = sector; dibujarRutas(); });
+    caja.addEventListener('mouseleave', () => { foco = null; dibujarRutas(); });
+    cont.append(caja);
+  }
+  cont.append(el('div', {class: 'pie'}, `Margen al cierre: minutos entre que pasa el último evacuado y que la amenaza ` +
+                 `corta la ruta. Mínimo exigido: ${D.umbral} min. «Confirmar»: la ruta queda bajo ese mínimo. ` +
+                 `Pasa el cursor sobre un sector para ver solo sus rutas.`));
+}
+
+const pista = document.getElementById('pista');
+const n = D.pasos.length;
+const marcas = D.pasos.map((p, k) => {
+  const m = el('div', {class: 'marca', title: p.hora + (k ? ` · cambio ${k}` : ' · plan inicial'),
+                       style: `left:calc(6px + (100% - 12px) * ${n > 1 ? k / (n - 1) : 0.5})`});
+  m.addEventListener('click', e => { e.stopPropagation(); ir(k); });
+  pista.append(m);
+  return m;
+});
+
+function ir(k) {
+  i = Math.max(0, Math.min(n - 1, k));
+  const p = D.pasos[i];
+  document.getElementById('hora').textContent = p.hora;
+  document.getElementById('sub').textContent = i === 0 ? 'Plan inicial, al emitir la alerta'
+    : `Cambio ${i} de ${n - 1} · ${p.t} min después de la alerta`;
+  document.getElementById('ant').disabled = i === 0;
+  document.getElementById('sig').disabled = i === n - 1;
+  marcas.forEach((m, k) => m.className = 'marca' + (k === i ? ' activa' : k < i ? ' pasada' : ''));
+  capaCortadas.clearLayers();
+  for (const [m, linea] of lineasCortadas) if (m <= p.t) capaCortadas.addLayer(linea);
+  foco = null;
+  dibujarRutas();
+  panel();
+}
+
+document.getElementById('ant').onclick = () => ir(i - 1);
+document.getElementById('sig').onclick = () => ir(i + 1);
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') ir(i - 1);
+  else if (e.key === 'ArrowRight') ir(i + 1);
+});
+ir(0);
+</script>
+</body>
+</html>

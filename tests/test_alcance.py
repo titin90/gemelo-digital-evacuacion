@@ -115,6 +115,30 @@ def test_7_cerrado_no_alcanzado_se_puede_usar_en_camino():
     assert 'm-x-0' not in res['colas_por_tramo']
 
 
+def test_11_cerrado_sin_alternativa_sin_alcance_sigue_su_ruta():
+    sim = _sim([{'edge': 'm-d-0', 'closes_at': 0, 'reaches_at': None},
+                {'edge': 'm-x-0', 'closes_at': 0, 'reaches_at': None}])
+    res = sim.simular(semilla=1)
+    assert _evacuados(res) == pytest.approx(100.0)
+    assert _riesgo(res) == pytest.approx(0.0)
+
+
+def test_12_ruta_alcanzada_evita_solo_alcanzados():
+    sim = _sim([{'edge': 'm-d-0', 'closes_at': 0, 'reaches_at': 5},
+                {'edge': 'm-x-0', 'closes_at': 0, 'reaches_at': None}])
+    res = sim.simular(semilla=1)
+    assert _evacuados(res) == pytest.approx(100.0)
+    assert 'm-x-0' in res['colas_por_tramo']
+
+
+def test_13_todo_alcanzado_en_riesgo():
+    sim = _sim([{'edge': 'm-d-0', 'closes_at': 0, 'reaches_at': 5},
+                {'edge': 'm-x-0', 'closes_at': 0, 'reaches_at': 5}])
+    res = sim.simular(semilla=1)
+    assert _riesgo(res) == pytest.approx(100.0)
+    assert _evacuados(res) == pytest.approx(0.0)
+
+
 def test_8_preparar_cierres_reaches_at():
     contrato = {'closures': [
         {'edge': 'a-b-0', 'closes_at': '2024-02-02T18:30:00-03:00',

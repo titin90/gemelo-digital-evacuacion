@@ -69,9 +69,12 @@ def test_datos_del_mapa():
     assert len(d['tramos']) == 2
     assert list(d['cierre'].values()) == [40.0]
     assert d['frentes'][0]['t'] == 30.0
-    # la línea de tiempo termina poco después del resultado final: es un prefijo de la serie
+    # la línea de tiempo termina poco después del resultado final: los cuadros de la serie son un prefijo de ella
     ts = [c['t'] for c in d['cuadros']]
-    assert ts and ts == [f['t'] for f in res['serie']][:len(ts)]
+    serie_ts = [f['t'] for f in res['serie']]
+    serie_ts_set = set(serie_ts)
+    serie_ts_cuadros = [c['t'] for c in d['cuadros'] if c['t'] in serie_ts_set]
+    assert serie_ts_cuadros and serie_ts_cuadros == serie_ts[:len(serie_ts_cuadros)]
     assert ts[-1] >= max(e['t'] for e in d['eventos'])
     html = html_visor(d)
     assert '/*__DATOS__*/' not in html
@@ -256,6 +259,73 @@ def test_puntos_y_eventos_del_relato():
     assert '60 personas en bajo riesgo' in final['texto'] and '20 en riesgo' in final['texto']
 
 
+def test_margen_20_min():
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    res = simular_registrado(grafos, _catalogo(), [], PARAMS, semilla=3)
+    d = datos_visor(_gemelo(), grafos, res, [], {}, '18:00')
+    assert d['cuadros'][0]['t'] <= -20
+
+
+def test_ventana_natural():
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    res = simular_registrado(grafos, _catalogo(), CIERRES, PARAMS, semilla=3)
+    d = datos_visor(_gemelo(), grafos, res, CIERRES, {}, '18:00')
+    alert = 18 * 60
+    assert d['ventana_natural'][0] == alert + d['cuadros'][0]['t']
+    assert d['ventana_natural'][1] == alert + d['cuadros'][-1]['t']
+    d2 = datos_visor(_gemelo(), grafos, res, CIERRES, {}, '18:00', recortar=False)
+    assert len(d2['cuadros']) >= len(d['cuadros'])
+
+
+def test_aplicar_ventana():
+    from src.visor.mapa import aplicar_ventana
+    grupos = [{'id': 's1', 'sector': 's1', 'campamento': False, 'n': 10, 'total': 100}]
+    cuadros = [{'t': float(t), 'ev': 100 + t, 'ri': 5, 'ca': 0, 'oc': {}, 'fl': [],
+                'sg': [[100 + t, 5, 0]]} for t in range(-10, 36)]
+    datos = {'alerta': '18:00', 'cuadros': cuadros,
+             'eventos': [{'t': 0, 'tipo': 'alerta', 'titulo': 'x', 'texto': 'y'},
+                         {'t': 50, 'tipo': 'final', 'titulo': 'z', 'texto': 'w'},
+                         {'t': 70, 'tipo': 'amenaza', 'titulo': 'fuera', 'texto': 'fuera'}],
+             'grupos': grupos}
+    d = aplicar_ventana(datos, 1050, 1140)
+    ts = [c['t'] for c in d['cuadros']]
+    assert ts[0] == -30 and ts[-1] == 60
+    assert ts == list(range(-30, 61))
+    assert [e['t'] for e in d['eventos']] == [0, 50]
+    # el relleno inicial es vacío
+    assert all(c['ev'] == 0 and c['ri'] == 0 and c['ca'] == 0 and c['oc'] == {} and c['fl'] == []
+               for c in d['cuadros'] if c['t'] < -10)
+    # el relleno final copia ev y ri del último cuadro original
+    ultimo = d['cuadros'][-1]
+    assert ultimo['ev'] == 135 and ultimo['ri'] == 5
+    assert ultimo['ca'] == 0 and ultimo['oc'] == {} and ultimo['fl'] == []
+
+
+def test_javascript_valido_con_sync():
+    import os
+    import re
+    import shutil
+    import subprocess
+    import tempfile
+
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    res = simular_registrado(grafos, _catalogo(), CIERRES, PARAMS, semilla=3)
+    d = datos_visor(_gemelo(), grafos, res, CIERRES, {}, '18:00')
+    d['sync'] = 'test-sync'
+    html = html_visor(d)
+    m = re.search(r'<script>([\s\S]*?)</script>', html)
+    assert m
+    if shutil.which('node') is None:
+        pytest.skip('node no disponible')
+    with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as f:
+        f.write(m.group(1))
+        path = f.name
+    try:
+        subprocess.run(['node', '--check', path], check=True, capture_output=True)
+    finally:
+        os.unlink(path)
+
+
 def test_aluvion_en_el_visor(tmp_path):
     from src.visor.mapa import aluvion_para_visor
     tray = tmp_path / 'trayectoria.geojson'
@@ -273,3 +343,62 @@ def test_aluvion_en_el_visor(tmp_path):
     assert d['aluvion']['t0'] == 5.0 and d['aluvion']['vel_m_min'] == 180.0
     assert any(e['titulo'] == 'El aluvión baja por la quebrada' and e['t'] == 5.0 for e in d['eventos'])
     assert datos_visor(_gemelo(), grafos, res, CIERRES, {}, '18:00')['aluvion'] is None
+
+
+def _resultado_con_cambios():
+    """Un sector que pasa de r1 a r2 en el minuto 5, con r1 descartada desde ahí."""
+    asig_1 = {'s1|pie': {'r1': 1.0}}
+    asig_2 = {'s1|pie': {'r2': 1.0}}
+    return {
+        'rutas_tramos': {'r1': {'modo': 'pie', 'tramos': ['a-b-0', 'b-c-0']},
+                         'r2': {'modo': 'pie', 'tramos': ['a-b-0']}},
+        'convergencia': [
+            {'t': 0, 'asignacion': asig_1, 'descartadas': [], 'margenes': {'r1': 30}},
+            {'t': 1, 'asignacion': asig_1, 'descartadas': [], 'margenes': {'r1': 25}},
+            {'t': 5, 'asignacion': asig_2, 'descartadas': ['r1'], 'margenes': {'r2': 4},
+             'decision_humana': ['s1|pie']},
+        ],
+        'desbordes_por_tramo': [],
+    }
+
+
+def test_visor_de_rutas_precalcula_todos_los_cambios():
+    from src.visor.rutas import datos_rutas, html_rutas
+
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    d = datos_rutas(_gemelo(), _resultado_con_cambios(), grafos, CIERRES, '18:00', str.upper, 10)
+    assert [p['t'] for p in d['pasos']] == [0, 5]
+    assert [p['hora'] for p in d['pasos']] == ['18:00', '18:05']
+    inicial, cambio = d['pasos']
+    assert inicial['cambios'] == [] and inicial['asignacion'][0]['ruta'] == 'r1'
+    assert cambio['cambios'] == [{'sector': 'Uno', 'clave': 's1|pie', 'modo': 'A pie', 'de': 'R1', 'a': 'R2'}]
+    assert cambio['descartadas'] == ['r1']
+    assert cambio['filas'][0]['estado'] == 'confirmar' and cambio['filas'][0]['margen'] == '4 min'
+    assert set(d['rutas']) == {'r1', 'r2'} and d['rutas']['r1']['nombre'] == 'R1'
+    # el corte de b-c-0 (18:40) cae después del último cambio: no hace falta enviarlo
+    assert d['cortadas'] == []
+    assert '/*__DATOS__*/null' not in html_rutas(d)
+
+
+def test_javascript_valido_rutas():
+    import os
+    import re
+    import shutil
+    import subprocess
+    import tempfile
+
+    from src.visor.rutas import datos_rutas, html_rutas
+
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    html = html_rutas(datos_rutas(_gemelo(), _resultado_con_cambios(), grafos, CIERRES, '18:00', str, 10))
+    m = re.search(r'<script>([\s\S]*?)</script>', html)
+    assert m
+    if shutil.which('node') is None:
+        pytest.skip('node no disponible')
+    with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as f:
+        f.write(m.group(1))
+        path = f.name
+    try:
+        subprocess.run(['node', '--check', path], check=True, capture_output=True)
+    finally:
+        os.unlink(path)
