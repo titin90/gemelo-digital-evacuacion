@@ -12,7 +12,7 @@ from pathlib import Path
 from shapely import wkt
 from shapely.geometry import LineString, shape
 
-from src.simulacion.tramos import par
+from src.simulacion.tramos import parse_edge_id, par
 
 PLANTILLA = Path(__file__).with_name('plantilla.html')
 COLORES_SECTOR = ['#2563eb', '#7c3aed', '#0d9488', '#db2777', '#475569', '#0891b2']
@@ -50,6 +50,7 @@ class _Tramos:
         self.grafos = grafos
         self.idx = {}
         self.geoms = []
+        self.origen = {}
 
     def id(self, edge_id):
         p = par(edge_id)
@@ -59,7 +60,21 @@ class _Tramos:
                 return None
             self.idx[p] = len(self.geoms)
             self.geoms.append(geom)
+            self.origen[self.idx[p]] = edge_id
         return self.idx[p]
+
+    def sentido(self, edge_id):
+        """1 si edge_id va u→v igual que el origen del índice; -1 si va al revés."""
+        i = self.idx.get(par(edge_id))
+        if i is None:
+            return None
+        u, v, _ = parse_edge_id(edge_id)
+        ou, ov, _ = parse_edge_id(self.origen[i])
+        if u == ou and v == ov:
+            return 1
+        if u == ov and v == ou:
+            return -1
+        return None
 
 
 def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titulo='', amenaza='el fuego'):
@@ -80,8 +95,28 @@ def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titu
             i = tramos.id(e)
             if i is not None:
                 occ[i] = occ.get(i, 0) + p
+        fl = []
+        for edge_id, modo, et, ec in f.get('flujo', []):
+            i = tramos.id(edge_id)
+            if i is None:
+                continue
+            et_i, ec_i = round(et), round(ec)
+            if et_i == 0 and ec_i == 0:
+                continue
+            fl.append([i, tramos.sentido(edge_id), modo, et_i, ec_i])
         cuadros.append({'t': f['t'], 'ev': round(f['evacuados']), 'ri': round(f['en_riesgo']),
-                        'ca': round(f['en_camino']), 'oc': {str(i): round(p) for i, p in occ.items()}})
+                        'ca': round(f['en_camino']), 'oc': {str(i): round(p) for i, p in occ.items()},
+                        'fl': fl})
+
+    tt = {}
+    for edge_id, modos in (resultado.get('tiempos_tramo') or {}).items():
+        i = tramos.id(edge_id)
+        if i is None:
+            continue
+        for modo, minutos in modos.items():
+            key = f'{i}|{modo}'
+            m = round(minutos, 3)
+            tt[key] = min(tt[key], m) if key in tt else m
 
     rutas = {}
     for rid, r in (resultado.get('rutas_tramos') or {}).items():
@@ -111,7 +146,7 @@ def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titu
         'titulo': titulo, 'alerta': hora_alerta, 'total': total, 'amenaza': amenaza,
         'bbox': [[b['lat_min'], b['lon_min']], [b['lat_max'], b['lon_max']]],
         'tramos': tramos.geoms, 'cierre': {str(k): round(v, 1) for k, v in cierre.items()},
-        'cuadros': cuadros, 'rutas': rutas, 'plan': plan,
+        'cuadros': cuadros, 'rutas': rutas, 'plan': plan, 'tt': tt,
         'sectores': sectores, 'destinos': destinos, 'frentes': frentes,
     }
 

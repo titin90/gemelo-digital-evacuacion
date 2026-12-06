@@ -67,6 +67,17 @@ En `simular_registrado`, agrega al resultado `resultado['tiempos_tramo'] = {edge
 
 **Contrato de los datos:** el HTML debe funcionar también con datos sin `fl` ni `tt` (un visor generado antes de este cambio): en ese caso no hay partículas, solo la transición.
 
+### 4. Segunda vuelta: fluidez
+
+Medición de la primera versión (zoom inicial, tramos de 13 a 17 px en pantalla): a 2x una partícula de auto avanza ~35 px por cuadro, más que su tramo, y las partículas equiespaciadas producen aliasing (parecen parpadear o retroceder). Además, como cada partícula da vueltas en su tramo, no se ve un flujo continuo, y la ocupación se enciende y apaga cada 0,12 s. Cambios, solo en `plantilla.html`:
+
+1. **Velocidad en pantalla separada del tiempo simulado.** Las partículas muestran sentido y velocidad relativa, no posiciones exactas. Velocidad en píxeles por segundo **reales** (no por minuto simulado): `VEL_PX_S = {pie: 12, auto: 40}`, multiplicada por `0.35` en tramos donde `en_cola > en_transito`. La posición avanza con un reloj propio (`performance.now()`), también cuando la reproducción está en pausa, mientras haya flujo en el cuadro actual. Ya no se usa `tau / T` ni `D.tt` para mover partículas (`tt` se mantiene en los datos). Agrega a la leyenda: «Dirección y velocidad relativa reales; la posición de cada punto es ilustrativa».
+2. **Estelas y fases aleatorias.** En cada cuadro, en vez de `clearRect`, atenúa el canvas con `ctx.globalCompositeOperation = 'destination-out'` y un relleno de alfa `0.18` (y vuelve a `'source-over'` para dibujar), de modo que cada partícula deja un rastro que se desvanece. Al mover o hacer zoom el mapa, limpia el canvas por completo. Las partículas de un tramo salen en fases pseudoaleatorias fijas (un hash del índice del tramo y de `j`, no `j / n`). Su cantidad depende del **largo en píxeles** del tramo y de las personas: `n = min(40, (en_transito / PERSONAS_POR_PARTICULA) , largo_px / 6)`; con al menos 1 si hay personas en tránsito. Radio 2 px, sin borde.
+3. **Ocupación suavizada en el tiempo.** Para dibujar las líneas, la ocupación de cada tramo en `tau` es el promedio ponderado de los cuadros entre `tau − 2` y `tau + 2` minutos, con peso triangular `max(0, 1 − |t_k − tau| / 2)` (y normalizado por la suma de pesos). Aplica lo mismo a `en_transito` para la cantidad de partículas. Las líneas de ocupación bajan a opacidad `0.55` y grosor `min(1.5 + sqrt(p) / 2.5, 9)`. Las cifras de la barra lateral siguen con interpolación lineal (no se suavizan).
+4. **Velocidades de reproducción.** Opciones del selector: `1x = 1000`, `2x = 500` (seleccionada por defecto) y `5x = 200` ms por minuto simulado.
+
+Lo demás de la primera vuelta se mantiene (tiempo continuo, `requestAnimationFrame`, plan y cierres solo cuando cambian, datos sin `fl`/`tt`, movimiento reducido).
+
 ## Tests (`tests/test_visor.py`)
 
 Usa el grafo `a → b → c` y los `PARAMS` del archivo (500 personas a pie por `a-b-0`, `b-c-0`).

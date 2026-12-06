@@ -6,9 +6,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import networkx as nx
+import pytest
 
-from src.simulacion.simulador import simular
-from src.visor.mapa import datos_visor, html_visor
+from src.simulacion.simulador import Simulador, simular
+from src.visor.mapa import _Tramos, datos_visor, html_visor
 from src.visor.registro import simular_registrado
 
 
@@ -69,3 +70,80 @@ def test_datos_del_mapa():
     html = html_visor(d)
     assert '/*__DATOS__*/' not in html
     assert json.dumps(d['alerta']) in html
+
+
+def _gemelo():
+    return {
+        'bbox': {'lat_min': -33.04, 'lat_max': -33.02, 'lon_min': -71.51, 'lon_max': -71.47},
+        'sectores': [{'id': 's1', 'nombre': 'Uno', 'poblacion': 500,
+                      'polygon': 'POLYGON ((-71.51 -33.04, -71.47 -33.04, -71.47 -33.02, -71.51 -33.02, -71.51 -33.04))'}],
+        'destinos': [{'id': 'd1', 'nombre': 'Plaza', 'lat': -33.03, 'lon': -71.48, 'capacidad': 1000}],
+    }
+
+
+def test_flujo_cuadra_con_la_ocupacion():
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    res = simular_registrado(grafos, _catalogo(), CIERRES, PARAMS, semilla=3)
+    for fila in res['serie']:
+        flujo = fila.get('flujo', [])
+        total = sum(et + ec for _, _, et, ec in flujo)
+        assert abs(total - fila['en_camino']) <= 1
+        for edge_id, modo, et, ec in flujo:
+            assert modo == 'pie'
+            assert edge_id in {'a-b-0', 'b-c-0'}
+
+
+def test_tiempos_de_tramo():
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    res = simular_registrado(grafos, _catalogo(), CIERRES, PARAMS, semilla=3)
+    sim = Simulador(grafos, _catalogo(), CIERRES, PARAMS)
+    assert res['tiempos_tramo']['a-b-0']['pie'] == sim._t('a-b-0', 'pie')
+    assert res['tiempos_tramo']['a-b-0']['pie'] > 0
+
+
+def test_sentido_de_los_tramos():
+    G = nx.MultiDiGraph()
+    for n, (x, y) in {'a': (-71.50, -33.03), 'b': (-71.49, -33.03), 'c': (-71.48, -33.03)}.items():
+        G.add_node(n, x=x, y=y)
+    G.add_edge('a', 'b', key=0, length=800.0, highway='residential', lanes=1)
+    G.add_edge('b', 'a', key=0, length=800.0, highway='residential', lanes=1)
+    tramos = _Tramos({'auto': G, 'pie': G})
+    assert tramos.id('a-b-0') == tramos.id('b-a-0')
+    assert tramos.sentido('a-b-0') == 1
+    assert tramos.sentido('b-a-0') == -1
+
+
+def test_datos_del_mapa_con_fl_y_tt():
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    res = simular_registrado(grafos, _catalogo(), CIERRES, PARAMS, semilla=3)
+    d = datos_visor(_gemelo(), grafos, res, CIERRES, {}, '18:00')
+    assert set(d['tt'].keys()) == {'0|pie', '1|pie'}
+    assert all(v > 0 for v in d['tt'].values())
+    for c in d['cuadros']:
+        for i, sentido, modo, et, ec in c['fl']:
+            assert sentido == 1
+            assert modo == 'pie'
+
+
+def test_javascript_valido():
+    import os
+    import re
+    import shutil
+    import subprocess
+    import tempfile
+
+    grafos = {'auto': _grafo(), 'pie': _grafo()}
+    res = simular_registrado(grafos, _catalogo(), CIERRES, PARAMS, semilla=3)
+    d = datos_visor(_gemelo(), grafos, res, CIERRES, {}, '18:00')
+    html = html_visor(d)
+    m = re.search(r'<script>([\s\S]*?)</script>', html)
+    assert m
+    if shutil.which('node') is None:
+        pytest.skip('node no disponible')
+    with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as f:
+        f.write(m.group(1))
+        path = f.name
+    try:
+        subprocess.run(['node', '--check', path], check=True, capture_output=True)
+    finally:
+        os.unlink(path)
