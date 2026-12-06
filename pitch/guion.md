@@ -29,7 +29,7 @@ Todos querían evacuar, / y nadie sabía hacia dónde ir.
 
 Ese día faltaron dos respuestas: / cuándo avisar / y por dónde salir. //
 Somos Ruteo. /
-Utilizamos gemelos digitales / para ensayar incendios, aluviones u otras catástrofes antes de que ocurran. /
+Usamos gemelos digitales para ensayar evacuaciones de catástrofes / antes de que ocurran. /
 
 ## 0:37–1:50 · Demo
 
