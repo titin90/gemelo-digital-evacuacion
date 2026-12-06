@@ -144,11 +144,12 @@ Lo que **no** está listo: ningún dato de entrada del modelo. Los seis bloquean
 
 **Qué falta:** pendiente de cada tramo (largo / velocidad ajustada por pendiente).
 
-**Estado:** Copernicus DEM o SRTM, 30 m. No verificado en esta sesión.
+**Estado:** Copernicus DEM completo NO es descargable (404 en .tif; solo XML de metadata y preview 1.5 MB de baja calidad). Decisión del equipo (2026-12-06): ignorar pendiente.
 
 **Alternativas:**
-1. **Copernicus DEM** — descarga estándar, sin clave.
-2. **Ignorar pendiente** — declararlo.
+1. **Ignorar pendiente** (decisión) — declarar como supuesto que la velocidad no baja con pendiente.
+2. **Preview de baja calidad** — 1.5 MB, no es 30 m, no sirve para el modelo de pendiente.
+3. **Otra fuente** — SRTM o similar. No verificado.
 
 **Recomendación:** Copernicus si hay tiempo; si no, ignorar y declarar.
 
