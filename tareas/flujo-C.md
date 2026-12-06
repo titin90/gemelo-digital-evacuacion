@@ -48,14 +48,16 @@ Punto 6 (P6-M1, P6-M2, P6-M3 y P6-S1 a P6-S5).
                     'Antonio Valech', 'Francisco Bulnes Correa', 'Camino Otoñal',
                     'Avenida La Plaza']
    def cierres_aluvion(grafo, trayectoria, hora_boca, velocidad_ms=3.0,
-                       buffer_cauce_m=50, calles=CALLES_PRENSA, cauce=None) -> list[dict]
+                       buffer_cauce_m=50, calles=CALLES_PRENSA, cauce=None,
+                       max_dist_prensa_m=300) -> list[dict]
    ```
-   - Se cierra un tramo si su `name` coincide con alguna calle de la lista (compara sin tildes ni mayúsculas, y aceptando `Av.`/`Avenida`) o si está a menos de `buffer_cauce_m` del cauce. El cauce es `cauce` si viene; si no, la trayectoria (P6-M3).
+   - Se cierra un tramo si su `name` coincide con alguna calle de la lista (compara sin tildes ni mayúsculas, y aceptando `Av.`/`Avenida`) y está a `max_dist_prensa_m` o menos de la trayectoria, o si está a menos de `buffer_cauce_m` del cauce o de la trayectoria. El cauce es Quebrada Honda en OSM, natural y canalizado (`insumos/cauce_aluvion.geojson`, de `scripts/aluvion_borrador.py`) (P6-M3).
+   - El límite de 300 m evita cerrar enteras avenidas de varios kilómetros: sin él, el 45 % de los cierres quedaba a más de 500 m de la trayectoria.
    - La distancia `d` es la posición, a lo largo de la trayectoria, del punto más cercano al centro del tramo (`trayectoria.project(...)`, en metros en EPSG:32719).
-   - `closes_at = hora_boca + d / velocidad_ms` (P6-M2). Las calles perpendiculares quedan con la hora en que el flujo pasa frente a ellas.
+   - `closes_at = hora_boca + d / velocidad_ms`, redondeada al segundo (P6-M2). Las calles perpendiculares quedan con la hora en que el flujo pasa frente a ellas.
    - `confidence`: 0,6 para calles de prensa y 0,4 para tramos que entran solo por el buffer (P6-S5).
    - Los cierres no se reabren (P6-S2): el contrato no tiene hora de reapertura.
-3. **`scripts/cierres_aluvion.py`**: argumentos `--trayectoria`, `--grafo` (`data/aluvion_2026/grafo_autos.graphml`), `--velocidad 3.0`, `--buffer 50` y `--salida` (`data/aluvion_2026/cierres_aluvion_2026.json`). Escribe el contrato `{"case": "aluvion_2026", "hazard": "debris_flow", "velocidad_ms": …, "closures": [...]}`.
+3. **`scripts/cierres_aluvion.py`**: argumentos `--trayectoria`, `--grafo` (`data/aluvion_2026/grafo_autos.graphml`), `--velocidad 3.0`, `--buffer 50`, `--cauce` (`insumos/cauce_aluvion.geojson`; si no existe, el buffer usa solo la trayectoria), `--max-dist-prensa 300` (negativo = sin límite) y `--salida` (`data/aluvion_2026/cierres_aluvion_2026.json`). Escribe el contrato `{"case": "aluvion_2026", "hazard": "debris_flow", "velocidad_ms": …, "closures": [...]}`.
 4. **`scenarios/aluvion_2026.json`**: copia la estructura de `ejemplo_vina_2024.json` con estos cambios:
    - `"caso": "aluvion_2026"`, `"inicio": "16:00"`, `"fin": "17:00"`, `"paso": "5min"`;
    - `"hora_alerta": "16:40"`, con la nota en este archivo de que es **provisional**: la hora de la alerta roja del 8 de octubre no se conoce (punto 6, pendiente);
@@ -63,7 +65,7 @@ Punto 6 (P6-M1, P6-M2, P6-M3 y P6-S1 a P6-S5).
      > **Nota (2026-12-06):** `scenarios/aluvion_2026.json` usa `hora_alerta: "16:40"` como valor **provisional**. La nota va aquí y no en el JSON porque `Escenario.from_dict` no acepta claves extra en el nivel superior.
    - `poblacion.fuente: "huellas"`;
    - `comportamiento` igual al base, pero con `distancia_salida_espontanea_m: 300` (P6-S4).
-5. **Tests** (`tests/test_aluvion.py`): una trayectoria recta de 2 km en metros, convertida a lon/lat. Un tramo de una calle de prensa a 1 km de la boca se cierra a las 16:55:33 (±5 s); uno a 30 m del cauce, sin nombre, se cierra con confianza 0,4; uno a 200 m y sin nombre de prensa no se cierra; `Av. La Plaza` coincide con `Avenida La Plaza`.
+5. **Tests** (`tests/test_aluvion.py`): una trayectoria recta de 2 km en metros, convertida a lon/lat. Un tramo de una calle de prensa a 1 km de la boca se cierra a las 16:55:33 (±5 s); uno a 30 m del cauce, sin nombre, se cierra con confianza 0,4; uno a 200 m y sin nombre de prensa no se cierra; `Av. La Plaza` coincide con `Avenida La Plaza`; una calle de prensa a 500 m no se cierra con el límite de 300 m, salvo que pase junto al cauce (entonces entra por el buffer con 0,4); el cauce se suma a la trayectoria, no la reemplaza.
 6. **Datos** (integración I-3, cuando B1 y B3 estén en `main`): genera `data/aluvion_2026/` con los scripts de B (los comandos están en `data/README.md`) y luego corre `scripts/cierres_aluvion.py`. Usa 1 o 2 sectores (si el cauce divide la zona, uno a cada lado) y destinos en altura a ambos lados del cauce, ninguno aguas abajo (P6-S3).
 
 ## C4 · Campamentos

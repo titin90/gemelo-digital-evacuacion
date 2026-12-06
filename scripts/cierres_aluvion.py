@@ -4,7 +4,8 @@
 Uso:
     python scripts/cierres_aluvion.py [--trayectoria insumos/trayectoria_aluvion.geojson]
         [--grafo data/aluvion_2026/grafo_autos.graphml] [--velocidad 3.0] [--buffer 50]
-        [--cauce RUTA.geojson] [--salida data/aluvion_2026/cierres_aluvion_2026.json]
+        [--cauce insumos/cauce_aluvion.geojson] [--max-dist-prensa 300]
+        [--salida data/aluvion_2026/cierres_aluvion_2026.json]
 
 La trayectoria es una línea desde la boca de Quebrada Honda; su feature lleva la hora
 en que el flujo llega a la boca en `properties.hora` (ISO con zona).
@@ -44,8 +45,11 @@ def main():
     ap.add_argument('--grafo', default=str(ROOT / 'data/aluvion_2026/grafo_autos.graphml'))
     ap.add_argument('--velocidad', type=float, default=3.0, help='m/s (P6-S1)')
     ap.add_argument('--buffer', type=float, default=50.0, help='m alrededor del cauce (P6-M3)')
-    ap.add_argument('--cauce', default=None,
-                    help='GeoJSON del cauce; si no se da, se usa la trayectoria')
+    ap.add_argument('--cauce', default=str(ROOT / 'insumos/cauce_aluvion.geojson'),
+                    help='GeoJSON del cauce de OSM; si no existe, el buffer usa solo la trayectoria')
+    ap.add_argument('--max-dist-prensa', type=float, default=300.0,
+                    help='m: las calles de la prensa se cierran solo hasta esta distancia de '
+                         'la trayectoria (negativo = sin límite)')
     ap.add_argument('--salida', default=str(ROOT / 'data/aluvion_2026/cierres_aluvion_2026.json'))
     args = ap.parse_args()
 
@@ -58,14 +62,18 @@ def main():
 
     trayectoria, hora = leer_trayectoria(args.trayectoria)
     cauce = None
-    if args.cauce:
+    if args.cauce and Path(args.cauce).exists():
         fc = json.loads(Path(args.cauce).read_text(encoding='utf-8'))
         cauce = unary_union([shape(f['geometry']) for f in fc['features']])
+    else:
+        print(f'aviso: no está {args.cauce}; el buffer de {args.buffer:.0f} m usa solo la trayectoria')
 
     import osmnx as ox
     grafo = ox.load_graphml(args.grafo)
+    max_prensa = None if args.max_dist_prensa < 0 else args.max_dist_prensa
     cierres = cierres_aluvion(grafo, trayectoria, hora, velocidad_ms=args.velocidad,
-                              buffer_cauce_m=args.buffer, cauce=cauce)
+                              buffer_cauce_m=args.buffer, cauce=cauce,
+                              max_dist_prensa_m=max_prensa)
 
     contrato = {'case': 'aluvion_2026', 'hazard': 'debris_flow',
                 'velocidad_ms': args.velocidad, 'closures': cierres}
