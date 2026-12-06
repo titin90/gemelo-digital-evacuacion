@@ -7,4 +7,5 @@ venv/
 *.egg-info/
 data/*
 !data/README.md
-.streamlit/
+.streamlit/*
+!.streamlit/config.toml
