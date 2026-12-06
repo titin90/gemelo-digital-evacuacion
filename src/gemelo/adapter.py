@@ -25,27 +25,29 @@ def catalogo_para_simulador(catalogo_generador, modo=None):
 
     El simulador espera: {'rutas': [...], 'sectores': {sector_id: {poblacion, ...}}}
     Carga ambos modos (autos y a_pie) si modo es None.
+
+    El generador nombra las rutas sin el modo, así que el id pasa a ser
+    f'{id}@{modo}' (modo normalizado) y se guarda el original en 'id_catalogo'.
     """
     modos = [modo] if modo else ['autos', 'a_pie']
-    rutas = []
-    for m in modos:
-        rutas.extend(catalogo_generador.get('modos', {}).get(m, []))
-    # El simulador usa modo 'autos'/'a_pie' — normalizar a 'auto'/'pie'
     rutas_norm = []
-    for r in rutas:
-        if r.get('error'):
-            continue
-        rutas_norm.append({
-            'id': r['id'],
-            'modo': r.get('modo', modo),
-            'sector': r.get('sector'),
-            'destino': r.get('destino'),
-            'tipo': r.get('tipo', 'principal'),
-            'tramos': r.get('tramos', []),
-            'largo_m': r.get('largo_m', 0),
-            'tiempo_libre_s': r.get('tiempo_libre_s', 0),
-            'capacidad_cuello': r.get('capacidad_cuello', 0),
-        })
+    for m in modos:
+        modo_norm = 'auto' if m == 'autos' else ('pie' if m == 'a_pie' else m)
+        for r in catalogo_generador.get('modos', {}).get(m, []):
+            if r.get('error'):
+                continue
+            rutas_norm.append({
+                'id': f"{r['id']}@{modo_norm}",
+                'id_catalogo': r['id'],
+                'modo': r.get('modo', modo),
+                'sector': r.get('sector'),
+                'destino': r.get('destino'),
+                'tipo': r.get('tipo', 'principal'),
+                'tramos': r.get('tramos', []),
+                'largo_m': r.get('largo_m', 0),
+                'tiempo_libre_s': r.get('tiempo_libre_s', 0),
+                'capacidad_cuello': r.get('capacidad_cuello', 0),
+            })
     return {'rutas': rutas_norm}
 
 

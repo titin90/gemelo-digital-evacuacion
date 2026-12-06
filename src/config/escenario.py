@@ -95,9 +95,11 @@ class Escenario:
     @staticmethod
     def _defaults_convergencia():
         return {
+            "activa": True,
             "umbral_margen_min": 10,
             "rutas_plan": 3,
             "histeresis": True,
+            "cada_min": 1,
             "criterio_desempate": "capacidad",
         }
 
@@ -139,7 +141,13 @@ class Escenario:
             "proporcion_auto_pie": c["proporcion_auto_pie"],
             "pct_presentes": self.poblacion.get("pct_presentes", 1.0),
             "margen_distancia": self.amenaza.get("margen_distancia_m", 100),
-            "umbral_margen": self.convergencia.get("umbral_margen_min", 10),
+            "convergencia": {
+                "activa": self.convergencia.get("activa", True),
+                "umbral_margen": self.convergencia.get("umbral_margen_min", 10),
+                "rutas_plan": self.convergencia.get("rutas_plan", 3),
+                "histeresis": self.convergencia.get("histeresis", True),
+                "cada_min": self.convergencia.get("cada_min", 1),
+            },
             "duracion": _minutos(self.duracion),
             "paso": _minutos(self.paso_simulacion),
             "semilla": semilla,

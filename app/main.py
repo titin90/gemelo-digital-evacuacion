@@ -5,12 +5,14 @@ from pathlib import Path
 import streamlit as st
 import folium
 import plotly.graph_objects as go
+from streamlit_folium import st_folium
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.config.escenario import COMPORTAMIENTOS, Escenario, ConfigEscenario
 from src.gemelo.adapter import cargar_gemelo, cargar_catalogo, construir_catalogo_simulador
 from src.simulacion.simulador import control_salida, simular
+from src.simulacion.tramos import parse_edge_id
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -29,7 +31,80 @@ def load_escenario(nombre):
         return Escenario(caso=nombre)
 
 
-def map_grafo(gemelo, resultado=None):
+def _margen_txt(m):
+    if m is None:
+        return 'sin cierre'
+    return f'margen {m} min'
+
+
+def _polilinea_ruta(m, G, tramos, color, weight, tooltip, dash_array=None, opacity=None):
+    """Dibuja la ruta sobre los nodos de sus tramos; salta los nodos ausentes."""
+    if G is None:
+        return
+    coords = []
+    for e in tramos:
+        u, v, _ = parse_edge_id(e)
+        for node in (u, v):
+            if node in G.nodes:
+                c = [G.nodes[node]['y'], G.nodes[node]['x']]
+                if not coords or coords[-1] != c:
+                    coords.append(c)
+    if len(coords) < 2:
+        return
+    style = dict(color=color, weight=weight, tooltip=tooltip)
+    if dash_array:
+        style['dash_array'] = dash_array
+    if opacity is not None:
+        style['opacity'] = opacity
+    folium.PolyLine(coords, **style).add_to(m)
+
+
+def _dibujar_convergencia(m, resultado, grafos, t_min):
+    """Rutas asignadas y descartadas del paso elegido, y tramos desbordados."""
+    hist = resultado.get('convergencia') or []
+    if hist:
+        paso = min(hist, key=lambda e: abs(e['t'] - t_min))
+        rutas_tramos = resultado.get('rutas_tramos', {})
+        margenes = paso.get('margenes', {})
+        for clave, reparto in paso.get('asignacion', {}).items():
+            if not reparto:
+                continue
+            sector, modo = clave.split('|', 1)
+            for rid, fraccion in reparto.items():
+                info = rutas_tramos.get(rid)
+                if not info:
+                    continue
+                m_txt = _margen_txt(margenes.get(rid))
+                _polilinea_ruta(m, grafos.get(info['modo']), info['tramos'],
+                                color='#2ca02c', weight=2 + 6 * fraccion,
+                                tooltip=f"{sector} · {modo} · {fraccion:.0%} · {m_txt}")
+        for rid in paso.get('descartadas', []):
+            info = rutas_tramos.get(rid)
+            if not info:
+                continue
+            _polilinea_ruta(m, grafos.get(info['modo']), info['tramos'],
+                            color='#888888', weight=3, dash_array='6,6',
+                            tooltip=f"{rid} descartada")
+    # Tramos desbordados: de toda la corrida, no depende del slider
+    for d in resultado.get('desbordes_por_tramo', []):
+        G = grafos.get(d.get('modo'))
+        if G is None or not d.get('tramo'):
+            continue
+        u, v, _ = parse_edge_id(d['tramo'])
+        coords = []
+        for node in (u, v):
+            if node in G.nodes:
+                coords.append([G.nodes[node]['y'], G.nodes[node]['x']])
+        if len(coords) < 2:
+            continue
+        folium.PolyLine(
+            coords, color='#d62728', weight=7, opacity=0.6,
+            tooltip=f"Cola desbordada: {d['max_personas']:.0f} personas, caben {d['almacenamiento']:.0f}. "
+                    "El modelo subestima la congestión aquí.",
+        ).add_to(m)
+
+
+def map_grafo(gemelo, resultado=None, grafos=None, t_min=None):
     """Mapa folium con el grafo, sectores y destinos."""
     m = folium.Map(location=EL_OLIVAR_CENTER, zoom_start=14, tiles="OpenStreetMap")
 
@@ -59,6 +134,9 @@ def map_grafo(gemelo, resultado=None):
             popup=f"{d['id']}: {d['nombre']} (cap {d['capacidad']})",
             icon=folium.Icon(color="green", icon="flag"),
         ).add_to(m)
+
+    if resultado and grafos and t_min is not None:
+        _dibujar_convergencia(m, resultado, grafos, t_min)
 
     return m
 
@@ -174,7 +252,7 @@ def main():
         )
         st.caption(f"Simulación en t = {hora_simulada} min (desde 17:40)")
 
-        run = st.button("Ejecutar simulación", type="primary", use_container_width=True)
+        run = st.button("Ejecutar simulación", type="primary", width='stretch')
 
     # Cargar gemelo y catálogo
     try:
@@ -206,7 +284,7 @@ def main():
 
     with tab_reloj:
         st.subheader("Personas en riesgo según hora de alerta")
-        st.plotly_chart(reloj_de_decision(resultado), use_container_width=True)
+        st.plotly_chart(reloj_de_decision(resultado), width='stretch')
         if resultado:
             st.caption(
                 f"Riesgo total: {sum(resultado.get('personas_en_riesgo_por_sector', {}).values()):.0f} personas · "
@@ -219,7 +297,43 @@ def main():
     with tab_mapa:
         st.subheader("Convergencia y congestión")
         if gemelo:
-            st.folium(map_grafo(gemelo, resultado), use_container_width=True, height=520)
+            hh, mm = escenario.hora_alerta.split(':')
+            hora_alerta_min = int(hh) * 60 + int(mm)
+            t_min = hora_simulada - (hora_alerta_min - (17 * 60 + 40))
+            if t_min < 0:
+                t_min = 0
+                st.caption("Antes de la alerta: se muestra el plan del minuto 0.")
+            st_folium(map_grafo(gemelo, resultado, grafos, t_min),
+                      use_container_width=True, height=520,
+                      returned_objects=[], key='mapa_convergencia')
+            if resultado and resultado.get('desbordes_por_tramo'):
+                st.caption(
+                    f"{len(resultado['desbordes_por_tramo'])} tramos desbordados. "
+                    "El modelo no propaga colas hacia atrás (spillback); ver docs/modelo-matematico.md"
+                )
+            if resultado and (resultado.get('convergencia') or []):
+                hist = resultado['convergencia']
+                paso = min(hist, key=lambda e: abs(e['t'] - t_min))
+                filas = []
+                for clave, reparto in paso.get('asignacion', {}).items():
+                    if not reparto:
+                        continue
+                    sector, modo = clave.split('|', 1)
+                    for rid, fraccion in reparto.items():
+                        m = paso.get('margenes', {}).get(rid)
+                        filas.append({
+                            'Sector': sector, 'Modo': modo, 'Ruta': rid,
+                            'Fracción': f'{fraccion:.0%}',
+                            'Margen (min)': 'sin cierre' if m is None else f'{m:.1f}',
+                        })
+                for clave in paso.get('decision_humana', []):
+                    sector, modo = clave.split('|', 1)
+                    filas.append({
+                        'Sector': sector, 'Modo': modo,
+                        'Ruta': 'Decisión humana: refugio o destino alternativo',
+                        'Fracción': '', 'Margen (min)': '',
+                    })
+                st.dataframe(filas, width='stretch')
         else:
             st.warning("No se pudo cargar el gemelo")
         if resultado:
@@ -243,13 +357,15 @@ def main():
         with col_a:
             st.markdown("**A: Todos por la ruta más rápida**")
             if gemelo:
-                st.folium(map_grafo(gemelo), use_container_width=True, height=380)
-            st.plotly_chart(curve_placeholder("% evacuado — A"), use_container_width=True)
+                st_folium(map_grafo(gemelo), use_container_width=True, height=380,
+                          returned_objects=[], key='mapa_lado_a')
+            st.plotly_chart(curve_placeholder("% evacuado — A"), width='stretch')
         with col_b:
             st.markdown("**B: Rutas repartidas por el sistema**")
             if gemelo:
-                st.folium(map_grafo(gemelo), use_container_width=True, height=380)
-            st.plotly_chart(curve_placeholder("% evacuado — B"), use_container_width=True)
+                st_folium(map_grafo(gemelo), use_container_width=True, height=380,
+                          returned_objects=[], key='mapa_lado_b')
+            st.plotly_chart(curve_placeholder("% evacuado — B"), width='stretch')
 
 
 if __name__ == "__main__":

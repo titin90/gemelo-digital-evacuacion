@@ -10,7 +10,7 @@ from __future__ import annotations
 import heapq
 import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional
 
@@ -32,11 +32,11 @@ DEFAULT_PARAMS = {
     'pct_presentes': 1.0,
     'control_mediana_max': 75,
     'margen_distancia': 100,
-    'umbral_margen': 10,
     'duracion': 180,
     'paso': 1,
     # metros de tramo por persona en cola; a calibrar (auto: 7,5 m por vehículo / 2,5 personas; pie: 4 personas/m² en 1 m de ancho)
     'almacenamiento_m_por_persona': {'auto': 3.0, 'pie': 0.25},
+    'convergencia': {'activa': True, 'umbral_margen': 10, 'rutas_plan': 3, 'histeresis': True, 'cada_min': 1},
 }
 
 # Capacidad estándar por tramo (personas/min) según tipo de vía y modo
@@ -128,6 +128,7 @@ class Grupo:
     at_risk: float = 0.0
     departed: bool = False
     fin_t: Optional[float] = None
+    reparto: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -256,7 +257,13 @@ class Simulador:
             self.grafos = {'auto': grafo, 'pie': grafo}
             self.grafo = grafo
         self.catalogo = catalogo or {}
+        ids = [r.get('id') for r in self.catalogo.get('rutas', []) if r.get('id')]
+        repetidos = sorted({i for i in ids if ids.count(i) > 1})
+        if repetidos:
+            raise ValueError(f'ids de ruta repetidos: {repetidos}')
         self.parametros = {**DEFAULT_PARAMS, **(parametros or {})}
+        self.parametros['convergencia'] = {**DEFAULT_PARAMS['convergencia'],
+                                           **(parametros or {}).get('convergencia', {})}
         self.cierres = self._parse_cierres(cierres or [])
         self.cierre_min = {}
         for edge, minutes in self.cierres:
@@ -284,6 +291,33 @@ class Simulador:
                 continue
             v = parse_edge_id(tramos[-1])[1]
             self._destinos.setdefault((sector, modo), set()).add(v)
+        # Precálculo de la convergencia (sin modificar el catálogo)
+        self.rutas_conv = {}
+        for ruta in self.catalogo.get('rutas', []):
+            rid = ruta.get('id')
+            if not rid:
+                continue
+            modo = _normalizar_modo(ruta.get('modo'))
+            tramos = self._tramos.get(rid, [])
+            tiempos = [self._t(e, modo) for e in tramos]
+            capacidad = min((self._c(e, modo) for e in tramos), default=0.0)
+            self.rutas_conv[rid] = {
+                'id': rid,
+                'sector': ruta.get('sector'),
+                'modo': modo,
+                'tramos_ids': list(tramos),
+                'tiempos': tiempos,
+                'capacidad': capacidad,
+            }
+        self.candidatas = {}
+        for ruta in self.catalogo.get('rutas', []):
+            rid = ruta.get('id')
+            if not rid:
+                continue
+            modo = _normalizar_modo(ruta.get('modo'))
+            sector = ruta.get('sector')
+            self.candidatas.setdefault((sector, modo), []).append(self.rutas_conv[rid])
+        self.asignacion = {}
 
     def _cerrado(self, edge, t):
         """Un tramo está cerrado en t si t >= su cierre (ambos sentidos)."""
@@ -547,6 +581,9 @@ class Simulador:
         colas_fin = {}
         max_occ = {}
         n_fin = {}
+        historial = []
+        ocupacion_anterior = {}
+        self._proxima = 0.0
         t = t0
         while t < duracion:
             # 1. cierres: quien está en un tramo que se cierra queda en riesgo
@@ -557,10 +594,72 @@ class Simulador:
                 else:
                     paquetes.append(pkg)
             self._paquetes = paquetes
+            # 1b. convergencia: recalcular el plan antes de las salidas
+            conv = self.parametros.get('convergencia', {})
+            conv_activa = conv.get('activa', True)
+            if conv_activa and t >= 0 and t >= self._proxima:
+                demanda = {}
+                ultimo = {}
+                for g in grupos:
+                    if g.departed or not math.isfinite(g.tiempo_salida):
+                        continue
+                    k = (g.sector, g.modo)
+                    demanda[k] = demanda.get(k, 0.0) + g.tamano
+                    ultimo[k] = max(ultimo.get(k, float('-inf')), g.tiempo_salida)
+                ctx_demanda = {}
+                ctx_ultimo = {}
+                for k in self.candidatas:
+                    ctx_demanda[k] = demanda.get(k, 0.0)
+                    ctx_ultimo[k] = ultimo.get(k, t)
+                ctx = {'cierre_min': self.cierre_min, 'demanda': ctx_demanda,
+                       't_salida_ultimo': ctx_ultimo, 'ocupacion': ocupacion_anterior}
+                previo = {k: list(v) for k, v in self.asignacion.items() if v}
+                # import diferido: convergencia importa src.simulacion.tramos (ciclo)
+                from src.convergencia.convergencia import plan_del_cerro
+                plan = plan_del_cerro(self.candidatas, ctx,
+                                      conv.get('umbral_margen', 10),
+                                      conv.get('rutas_plan', 3),
+                                      previo, conv.get('histeresis', True))
+                self.asignacion = plan['asignacion']
+                margenes = {}
+                for rid, m in plan['margenes'].items():
+                    if m == float('inf'):
+                        margenes[rid] = None
+                    elif m == float('-inf'):
+                        margenes[rid] = -9999.0
+                    else:
+                        margenes[rid] = round(m, 1)
+                historial.append({
+                    't': t,
+                    'asignacion': {f'{s}|{m}': ({rid: round(f, 3) for rid, f in v.items()} if v else None)
+                                   for (s, m), v in plan['asignacion'].items()},
+                    'descartadas': list(plan['descartadas']),
+                    'decision_humana': [f'{s}|{m}' for s, m in plan['decision_humana']],
+                    'margenes': margenes,
+                })
+                self._proxima = t + conv.get('cada_min', 1)
             # 2. salidas
             for i, g in enumerate(grupos):
                 if not g.departed and math.isfinite(g.tiempo_salida) and g.tiempo_salida < t + paso:
                     g.departed = True
+                    asignacion = None
+                    if g.obedece_ruta and conv_activa and g.tiempo_salida >= 0:
+                        asignacion = self.asignacion.get((g.sector, g.modo))
+                    if asignacion:
+                        mejor_rid = None
+                        mejor_f = -1.0
+                        for rid, f in asignacion.items():
+                            if f > mejor_f:
+                                mejor_f = f
+                                mejor_rid = rid
+                        g.ruta_id = mejor_rid
+                        g.reparto = dict(asignacion)
+                        for rid, f in asignacion.items():
+                            tramos = self._tramos.get(rid, [])
+                            new_pkg = self._entrar(i, tramos, max(g.tiempo_salida, t0), g.tamano * f, t)
+                            if new_pkg is not None:
+                                self._paquetes.append(new_pkg)
+                        continue
                     ruta = self._ruta_de(g.ruta_id)
                     if ruta is None:
                         g.at_risk += g.tamano
@@ -611,19 +710,22 @@ class Simulador:
             # 5. ocupación: colas_por_tramo es la ocupación total; max_occ solo cuenta
             # la cola (paquetes que ya recorrieron el tramo pero no salieron por falta de capacidad)
             n = {}
+            n_edge = {}
             max_occ_paso = {}
             for pkg in self._paquetes:
                 e = pkg.camino[0]
                 modo = grupos[pkg.grupo].modo
-                n[e] = n.get(e, 0.0) + pkg.personas
+                key = (e, modo)
+                n[key] = n.get(key, 0.0) + pkg.personas
+                n_edge[e] = n_edge.get(e, 0.0) + pkg.personas
                 if pkg.listo < t + paso:
-                    key = (e, modo)
                     max_occ_paso[key] = max_occ_paso.get(key, 0.0) + pkg.personas
-            for e, m in n.items():
+            for e, m in n_edge.items():
                 colas_max[e] = max(colas_max.get(e, 0.0), m)
             for key, m in max_occ_paso.items():
                 max_occ[key] = max(max_occ.get(key, 0.0), m)
-            n_fin = n
+            n_fin = n_edge
+            ocupacion_anterior = n
             t += paso
 
         # Marca fin para grupos que ya terminaron
@@ -678,12 +780,16 @@ class Simulador:
             'balance_por_sector': balance,
             'desbordes_por_tramo': desbordes,
             'control_salida': control_salida(p),
+            'convergencia': historial,
+            'rutas_tramos': {rid: {'modo': r['modo'], 'tramos': r['tramos_ids']}
+                             for rid, r in self.rutas_conv.items()},
             'grupos': [
                 {
                     'sector': g.sector, 'modo': g.modo, 'tamano': g.tamano,
                     'tiempo_salida': g.tiempo_salida, 'obedece_ruta': g.obedece_ruta,
                     'ruta_id': g.ruta_id, 'at_destino': g.at_destino,
                     'at_risk': g.at_risk, 'fin_t': g.fin_t,
+                    'reparto': g.reparto,
                 }
                 for g in grupos
             ],

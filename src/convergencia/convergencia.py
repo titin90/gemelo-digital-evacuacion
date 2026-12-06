@@ -27,7 +27,7 @@ def margen_ruta(ruta, ctx, fraccion=1.0) -> float:
     tramos_ids = ruta['tramos_ids']
     if not tramos_ids:
         return INF
-    Q = max((ctx['ocupacion'].get(e, 0) for e in tramos_ids), default=0)
+    Q = max((ctx['ocupacion'].get((e, ruta['modo']), 0) for e in tramos_ids), default=0)
     if C <= 0:
         espera = INF
     else:
@@ -67,6 +67,22 @@ def margen_conjunto(rutas, ctx) -> float:
         return INF
     fr = reparto(rutas)
     return min(margen_ruta(r, ctx, fr[r['id']]) for r in rutas)
+
+
+def tiempo_conjunto(rutas, ctx) -> float:
+    """Tiempo estimado de evacuación del conjunto (M3b)."""
+    if not rutas:
+        return INF
+    if any(r['capacidad'] <= 0 for r in rutas):
+        return INF
+    fr = reparto(rutas)
+    total = 0.0
+    for r in rutas:
+        k = (r['sector'], r['modo'])
+        Q = max((ctx['ocupacion'].get((e, r['modo']), 0) for e in r['tramos_ids']), default=0)
+        espera = (fr[r['id']] * ctx['demanda'].get(k, 0) + Q) / r['capacidad']
+        total = max(total, sum(r['tiempos']) + espera)
+    return total
 
 
 def _floor_margen(m):
@@ -121,9 +137,9 @@ def plan_del_cerro(candidatas, ctx, umbral, rutas_plan=3, previo=None, histeresi
         top[clave] = sup_ordenado[:rutas_plan]
 
     # Conjuntos factibles por clave (paso 3 y 4)
-    def _opcion(combo, m, cap):
+    def _opcion(combo, m, tc):
         pares = frozenset(p for r in combo for p in pares_ruta[r['id']])
-        return (combo, m, cap, pares)
+        return (combo, m, tc, pares)
 
     opciones = {}
     for clave, rutas_top in top.items():
@@ -140,7 +156,7 @@ def plan_del_cerro(candidatas, ctx, umbral, rutas_plan=3, previo=None, histeresi
                     margenes_previo[r['id']] = _margen_con_cache(r, fr[r['id']])
                 m = min(margenes_previo.values())
                 if m >= umbral:
-                    opciones[clave] = [_opcion(rutas_previo, m, sum(r['capacidad'] for r in rutas_previo))]
+                    opciones[clave] = [_opcion(rutas_previo, m, tiempo_conjunto(rutas_previo, ctx))]
                     continue
         factibles = []
         gen = 0
@@ -152,11 +168,11 @@ def plan_del_cerro(candidatas, ctx, umbral, rutas_plan=3, previo=None, histeresi
                     margenes_combo[r['id']] = _margen_con_cache(r, fr[r['id']])
                 m = min(margenes_combo.values())
                 if m >= umbral:
-                    factibles.append((combo, m, sum(r['capacidad'] for r in combo), gen))
+                    tc = tiempo_conjunto(combo, ctx)
+                    factibles.append((combo, m, tc, gen))
                 gen += 1
-        factibles.sort(key=lambda item: (-_floor_margen(item[1]),
-                                         -item[2], len(item[0]), item[3]))
-        opciones[clave] = [_opcion(combo, m, cap) for combo, m, cap, gen in factibles[:rutas_plan]]
+        factibles.sort(key=lambda item: (-_floor_margen(item[1]), item[2], len(item[0]), item[3]))
+        opciones[clave] = [_opcion(combo, m, tc) for combo, m, tc, gen in factibles[:rutas_plan]]
 
     # Plan por modo (pasos 3 y 4)
     asignacion = {}
@@ -185,8 +201,8 @@ def plan_del_cerro(candidatas, ctx, umbral, rutas_plan=3, previo=None, histeresi
             for v in par_count.values():
                 if v >= 2:
                     tramos_modo += 1
-            cap_total = sum(opcion[2] for opcion in combo)
-            key = (-floor_m, tramos_modo, -cap_total, gen)
+            tiempo_total = sum(opcion[2] for opcion in combo)
+            key = (-floor_m, tramos_modo, tiempo_total, gen)
             if mejor_key is None or key < mejor_key:
                 mejor_key = key
                 mejor = combo
