@@ -12,9 +12,9 @@ Implementa la convergencia de rutas y hace que la amenaza entre de verdad en la 
 
 | # | Tarea | Instrucciones | Depende de | Estado |
 | --- | --- | --- | --- | --- |
-| A0a | Módulos puros: ids de tramo (`tramos.py`), margen, reparto y plan del cerro (`convergencia.py`) | [A0, parte A0a](A0-convergencia.md) | — | Pendiente |
-| A0c | Modelo de flujo: paquetes con tiempo de viaje, capacidad compartida entre grupos, reruteo, obediencia solo con la alerta, marca de cola desbordada | [A0, parte A0c](A0-convergencia.md) | A0a | Pendiente |
-| A0b | Convergencia y reparto dentro del simulador; escenario; mapa de convergencia en la app | [A0, parte A0b](A0-convergencia.md) | A0a, A0c | Pendiente |
+| A0a | Módulos puros: ids de tramo (`tramos.py`), margen, reparto y plan del cerro (`convergencia.py`) | [A0, parte A0a](A0-convergencia.md) | — | Hecha |
+| A0c | Modelo de flujo: paquetes con tiempo de viaje, capacidad compartida entre grupos, reruteo, obediencia solo con la alerta, marca de cola desbordada | [A0, parte A0c](A0-convergencia.md) | A0a | Hecha |
+| A0b | Convergencia y reparto dentro del simulador; escenario; mapa de convergencia en la app | [A0, parte A0b](A0-convergencia.md) | A0a, A0c | Hecha |
 | A0d *(mejora deseable)* | Espera con salidas repartidas y/o comparar con y sin convergencia. Se decide comparando con la población real | [A0d](#a0d--mejoras-deseables-de-la-convergencia) (abajo) | A0b, integración I-1 | Opcional |
 | A1 | Cierres en la app, ambos sentidos, adelantar/atrasar, confianza mínima; barrido real del reloj de decisión | [T03](T03-cierres-y-reloj.md) + A1b (abajo) | A0 | Pendiente |
 | A2 | Isócronas → raster de llegada de 10 m → cierres por tramo | [T06](T06-isocronas-a-cierres.md) | A0 (orden) | Pendiente |
