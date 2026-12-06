@@ -37,7 +37,13 @@ Ver [docs/producto.md](docs/producto.md) para la descripción completa del produ
 
 Python 3.12 · OSMnx · NetworkX · GeoPandas · Streamlit + Folium
 
-## Publicar en Hugging Face Spaces
+## Publicar en Streamlit Community Cloud
+
+En share.streamlit.io: *Create app* → repo `titin90/gemelo-digital-evacuacion`, rama `main`, archivo `app/main.py`.
+En *Advanced settings*: Python 3.12 y, en *Secrets*, `SIMULACION_PROCESOS = "1"` (hay poca memoria para varios procesos).
+Las dependencias salen de `app/requirements.txt`. Cada push a `main` actualiza la app.
+
+## Publicar en Hugging Face Spaces (requiere PRO)
 
 La app corre en un Space con Docker (`Dockerfile`, `requirements-app.txt`). Para publicar una versión nueva:
 
