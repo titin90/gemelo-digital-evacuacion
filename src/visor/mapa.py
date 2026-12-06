@@ -15,7 +15,7 @@ from shapely.geometry import LineString, shape
 from src.simulacion.tramos import par
 
 PLANTILLA = Path(__file__).with_name('plantilla.html')
-COLORES_SECTOR = ['#2b6cb0', '#d69e2e', '#38a169', '#805ad5', '#dd6b20', '#319795']
+COLORES_SECTOR = ['#2563eb', '#7c3aed', '#0d9488', '#db2777', '#475569', '#0891b2']
 
 
 def _minutos_desde(iso, hora_alerta):
@@ -62,7 +62,7 @@ class _Tramos:
         return self.idx[p]
 
 
-def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titulo=''):
+def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titulo='', amenaza='el fuego'):
     """Todo lo que la página necesita, en un dict serializable."""
     tramos = _Tramos(grafos)
 
@@ -108,7 +108,7 @@ def datos_visor(gemelo, grafos, resultado, cierres, isocronas, hora_alerta, titu
     total = sum(s['poblacion'] for s in gemelo['sectores'])
     b = gemelo['bbox']
     return {
-        'titulo': titulo, 'alerta': hora_alerta, 'total': total,
+        'titulo': titulo, 'alerta': hora_alerta, 'total': total, 'amenaza': amenaza,
         'bbox': [[b['lat_min'], b['lon_min']], [b['lat_max'], b['lon_max']]],
         'tramos': tramos.geoms, 'cierre': {str(k): round(v, 1) for k, v in cierre.items()},
         'cuadros': cuadros, 'rutas': rutas, 'plan': plan,
